@@ -89,4 +89,83 @@ function showError(index, message) {}
 
 document.getElementById("frame").addEventListener("click", () => view.frame());
 document.getElementById("status").textContent = "";
+
+// ---- 4. The sidebar -------------------------------------------------------
+
+// A text or number box that writes back into the state and redraws.
+function field(value, onInput, type = "text") {
+  const input = document.createElement("input");
+  input.type = type;
+  input.value = value;
+  input.addEventListener("input", () => {
+    onInput(type === "number" ? Number(input.value) : input.value);
+    redrawSoon();
+  });
+  return input;
+}
+
+function removeButton(onClick) {
+  const button = document.createElement("button");
+  button.textContent = "×";
+  button.title = "Remove";
+  button.addEventListener("click", () => { onClick(); renderSidebar(); draw(); });
+  return button;
+}
+
+function labelled(text, ...inputs) {
+  const row = document.createElement("div");
+  row.className = "row";
+  const label = document.createElement("label");
+  label.textContent = text;
+  row.append(label, ...inputs);
+  return row;
+}
+
+function parameterRow(p) {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(
+    field(p.name, (v) => { p.name = v; }),
+    field(p.value, (v) => { p.value = v; }, "number"),
+    removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
+  );
+  return row;
+}
+
+function curveRow(c) {
+  const box = document.createElement("div");
+  box.className = "curve";
+  const error = document.createElement("p");
+  error.className = "error";
+  box.append(
+    labelled("x", field(c.x, (v) => { c.x = v; })),
+    labelled("y", field(c.y, (v) => { c.y = v; })),
+    labelled("t",
+      field(c.t0, (v) => { c.t0 = v; }, "number"),
+      field(c.t1, (v) => { c.t1 = v; }, "number"),
+      field(c.colour, (v) => { c.colour = v; }, "color"),
+      removeButton(() => curves.splice(curves.indexOf(c), 1)),
+    ),
+    error,
+  );
+  return box;
+}
+
+function renderSidebar() {
+  document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+  document.getElementById("curves").replaceChildren(...curves.map(curveRow));
+}
+
+document.getElementById("add-parameter").addEventListener("click", () => {
+  parameters.push({ name: "k", value: 1 });
+  renderSidebar();
+});
+
+document.getElementById("add-curve").addEventListener("click", () => {
+  curves.push({ x: "r*cos(t)", y: "r*sin(t)", t0: 0, t1: 360, colour: "#6a4c93" });
+  renderSidebar();
+  draw();
+});
+
+renderSidebar();
 draw();
