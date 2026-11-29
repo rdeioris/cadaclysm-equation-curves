@@ -61,7 +61,10 @@ function draw() {
 
   curves.forEach((curve, index) => {
     // A half-typed range is not an error, just not drawn yet.
-    if (!Number.isFinite(curve.t0) || !Number.isFinite(curve.t1)) return;
+    if (!Number.isFinite(curve.t0) || !Number.isFinite(curve.t1)) {
+      showError(index, "");
+      return;
+    }
     try {
       // The kernel fits a curve to the formulas; the second value it returns
       // (the fit's largest deviation) is not needed here.
