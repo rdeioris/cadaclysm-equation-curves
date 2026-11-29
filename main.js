@@ -84,8 +84,11 @@ function redrawSoon() {
   timer = setTimeout(draw, 150);
 }
 
-// Each curve's error message goes under its row (part 4 makes the rows).
-function showError(index, message) {}
+// Each curve's error message goes under its row, empty when the curve draws.
+function showError(index, message) {
+  const row = document.querySelectorAll("#curves .curve")[index];
+  if (row) row.querySelector(".error").textContent = message;
+}
 
 document.getElementById("frame").addEventListener("click", () => view.frame());
 document.getElementById("status").textContent = "";
