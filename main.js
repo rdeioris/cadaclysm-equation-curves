@@ -60,6 +60,8 @@ function draw() {
   }
 
   curves.forEach((curve, index) => {
+    // A half-typed range is not an error, just not drawn yet.
+    if (!Number.isFinite(curve.t0) || !Number.isFinite(curve.t1)) return;
     try {
       // The kernel fits a curve to the formulas; the second value it returns
       // (the fit's largest deviation) is not needed here.
@@ -91,17 +93,21 @@ function showError(index, message) {
 }
 
 document.getElementById("frame").addEventListener("click", () => view.frame());
+// The kernel is loaded: clear the loading text.
 document.getElementById("status").textContent = "";
 
 // ---- 4. The sidebar -------------------------------------------------------
 
 // A text or number box that writes back into the state and redraws.
-function field(value, onInput, type = "text") {
+function field(value, label, onInput, type = "text") {
   const input = document.createElement("input");
   input.type = type;
   input.value = value;
+  input.placeholder = input.ariaLabel = label;
   input.addEventListener("input", () => {
-    onInput(type === "number" ? Number(input.value) : input.value);
+    // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+    const number = input.value === "" ? NaN : Number(input.value);
+    onInput(type === "number" ? number : input.value);
     redrawSoon();
   });
   return input;
@@ -128,8 +134,8 @@ function parameterRow(p) {
   const row = document.createElement("div");
   row.className = "row";
   row.append(
-    field(p.name, (v) => { p.name = v; }),
-    field(p.value, (v) => { p.value = v; }, "number"),
+    field(p.name, "name", (v) => { p.name = v; }),
+    field(p.value, "value", (v) => { p.value = v; }, "number"),
     removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
   );
   return row;
@@ -141,12 +147,12 @@ function curveRow(c) {
   const error = document.createElement("p");
   error.className = "error";
   box.append(
-    labelled("x", field(c.x, (v) => { c.x = v; })),
-    labelled("y", field(c.y, (v) => { c.y = v; })),
+    labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
+    labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
     labelled("t",
-      field(c.t0, (v) => { c.t0 = v; }, "number"),
-      field(c.t1, (v) => { c.t1 = v; }, "number"),
-      field(c.colour, (v) => { c.colour = v; }, "color"),
+      field(c.t0, "t from", (v) => { c.t0 = v; }, "number"),
+      field(c.t1, "t to", (v) => { c.t1 = v; }, "number"),
+      field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
       removeButton(() => curves.splice(curves.indexOf(c), 1)),
     ),
     error,
@@ -162,6 +168,7 @@ function renderSidebar() {
 document.getElementById("add-parameter").addEventListener("click", () => {
   parameters.push({ name: "k", value: 1 });
   renderSidebar();
+  draw();
 });
 
 document.getElementById("add-curve").addEventListener("click", () => {
