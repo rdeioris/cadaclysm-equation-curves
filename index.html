@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Equation curves</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.2/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.2/index.js"
+  } }
+  </script>
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <aside>
+    <h1>Equation curves</h1>
+    <p class="hint">Each curve is <code>x(t)</code> and <code>y(t)</code>. Angles are in degrees.</p>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Curves</h2>
+    <div id="curves"></div>
+    <button id="add-curve">Add curve</button>
+
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+  </main>
+</body>
+</html>
