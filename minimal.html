@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Equation curve, minimal</title>
+  <style>
+  body { margin: 0; height: 100vh; font: 14px/1.4 system-ui, sans-serif; }
+  nav { position: absolute; margin: 8px 12px; padding: 2px 8px; background: #fff; border-radius: 4px; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  </style>
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <nav><a href="index.html">2D</a> · <a href="3d.html">3D</a> · Minimal</nav>
+  <canvas id="view"></canvas>
+  <script type="module">
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, NurbsCurve } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  await load({ backend: "wasm", wasm });
+  const view = await View.create(document.getElementById("view"));
+
+  // A helix: x(t), y(t) and z(t), with t in radians, two turns.
+  const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
+  view.showNurbs(curve);
+  view.frame();
+  </script>
+</body>
+</html>
