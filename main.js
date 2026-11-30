@@ -31,16 +31,17 @@ const parameters = [
 ];
 
 // Each curve: the formulas x(t) and y(t), the range of t, and a colour.
-// Angles are in degrees, so one turn is t from 0 to 360.
+// Angles are in radians, so one turn is t from 0 to 2*pi. The range is text,
+// so it can be written as a multiple of pi (see bound() below).
 const curves = [
   // A rose with n petals (2n when n is even).
-  { x: "r*cos(n*t)*cos(t)", y: "r*cos(n*t)*sin(t)", t0: 0, t1: 360, colour: "#d1495b" },
+  { x: "r*cos(n*t)*cos(t)", y: "r*cos(n*t)*sin(t)", t0: "0", t1: "2*pi", colour: "#d1495b" },
   // A Lissajous figure.
-  { x: "r*sin(a*t + 90)", y: "r*sin(b*t)", t0: 0, t1: 360, colour: "#00798c" },
+  { x: "r*sin(a*t + pi/2)", y: "r*sin(b*t)", t0: "0", t1: "2*pi", colour: "#00798c" },
   // An Archimedean spiral: three turns, the radius growing with t.
-  { x: "t/90*cos(t)", y: "t/90*sin(t)", t0: 0, t1: 1080, colour: "#edae49" },
+  { x: "2*t/pi*cos(t)", y: "2*t/pi*sin(t)", t0: "0", t1: "6*pi", colour: "#edae49" },
   // A graph y = f(x): just let x be t.
-  { x: "t", y: "2*sin(36*t)", t0: -15, t1: 15, colour: "#30638e" },
+  { x: "t", y: "2*sin(pi*t/5)", t0: "-15", t1: "15", colour: "#30638e" },
 ];
 
 // ---- 3. Drawing -----------------------------------------------------------
@@ -61,14 +62,15 @@ function draw() {
 
   curves.forEach((curve, index) => {
     // A half-typed range is not an error, just not drawn yet.
-    if (!Number.isFinite(curve.t0) || !Number.isFinite(curve.t1)) {
+    const t0 = bound(curve.t0), t1 = bound(curve.t1);
+    if (!Number.isFinite(t0) || !Number.isFinite(t1)) {
       showError(index, "");
       return;
     }
     try {
       // The kernel fits a curve to the formulas; the second value it returns
       // (the fit's largest deviation) is not needed here.
-      const [profile] = Profile.equation(curve.x, curve.y, { t: [curve.t0, curve.t1], params });
+      const [profile] = Profile.equation(curve.x, curve.y, { t: [t0, t1], params });
       shown.push(view.showProfiles(profile, curve.colour));
       showError(index, "");
     } catch (error) {
@@ -80,6 +82,17 @@ function draw() {
     view.frame();
     framed = true;
   }
+}
+
+// One end of a t range, from its text: a number ("15", "-1.5"), or a number
+// times pi ("pi", "2*pi", "-pi", "0.5*pi"). Anything else is NaN.
+function bound(text) {
+  const s = text.trim();
+  if (!s.endsWith("pi")) return s === "" ? NaN : Number(s);
+  const k = s.slice(0, -2).replace(/\*$/, "").trim(); // what multiplies pi
+  if (k === "") return Math.PI;
+  if (k === "-") return -Math.PI;
+  return Number(k) * Math.PI;
 }
 
 // Redraw a moment after the last keystroke, not on every one.
@@ -153,8 +166,8 @@ function curveRow(c) {
     labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
     labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
     labelled("t",
-      field(c.t0, "t from", (v) => { c.t0 = v; }, "number"),
-      field(c.t1, "t to", (v) => { c.t1 = v; }, "number"),
+      field(c.t0, "t from", (v) => { c.t0 = v; }),
+      field(c.t1, "t to", (v) => { c.t1 = v; }),
       field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
       removeButton(() => curves.splice(curves.indexOf(c), 1)),
     ),
@@ -175,7 +188,7 @@ document.getElementById("add-parameter").addEventListener("click", () => {
 });
 
 document.getElementById("add-curve").addEventListener("click", () => {
-  curves.push({ x: "r*cos(t)", y: "r*sin(t)", t0: 0, t1: 360, colour: "#6a4c93" });
+  curves.push({ x: "r*cos(t)", y: "r*sin(t)", t0: "0", t1: "2*pi", colour: "#6a4c93" });
   renderSidebar();
   draw();
 });
