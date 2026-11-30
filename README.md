@@ -42,7 +42,7 @@ If a formula is wrong, the kernel's message shows under that curve. The other cu
 - A curve is `x(t)` and `y(t)`. The value `t` runs from "t from" to "t to".
 - Angles are in radians, so one turn is `t` from 0 to `2*pi`.
 - A fixed angle can be written in degrees: `cos(30 deg)` or `cos(deg(30))`. `t` itself is a plain number, so add radians to it: `cos(t + pi/6)`.
-- "t from" and "t to" take a number (`15`, `-1.5`) or a number times pi (`pi`, `2*pi`, `-pi`, `0.5*pi`).
+- "t from" and "t to" take a formula without parameters: `15`, `-pi`, `pi/2`, `6*pi*2`, `360 deg`.
 - Use a parameter by its name, for example `r*cos(n*t)`.
 - A graph `y = f(x)` is a curve with x = `t`.
 - Operators: `+ - * / ^` (`^` is power), and parentheses.

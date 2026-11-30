@@ -8,7 +8,7 @@
 //   4. The sidebar: one row per parameter and per curve.
 
 import * as wasm from "@cadaclysm/wasm";
-import { load, Profile } from "cadaclysm/cadaclysm_blacksmith.js";
+import { load, Profile, Units } from "cadaclysm/cadaclysm_blacksmith.js";
 import { View } from "cadaclysm/cadaclysm_view.js";
 
 // ---- 1. The kernel and the View ------------------------------------------
@@ -31,8 +31,8 @@ const parameters = [
 ];
 
 // Each curve: the formulas x(t) and y(t), the range of t, and a colour.
-// Angles are in radians, so one turn is t from 0 to 2*pi. The range is text,
-// so it can be written as a multiple of pi (see bound() below).
+// Angles are in radians, so one turn is t from 0 to 2*pi. The range is text:
+// the kernel reads it as an expression, like the formulas.
 const curves = [
   // A rose with n petals (2n when n is even).
   { x: "r*cos(n*t)*cos(t)", y: "r*cos(n*t)*sin(t)", t0: "0", t1: "2*pi", colour: "#d1495b" },
@@ -61,13 +61,10 @@ function draw() {
   }
 
   curves.forEach((curve, index) => {
-    // A half-typed range is not an error, just not drawn yet.
-    const t0 = bound(curve.t0), t1 = bound(curve.t1);
-    if (!Number.isFinite(t0) || !Number.isFinite(t1)) {
-      showError(index, "");
-      return;
-    }
     try {
+      // The ends of the range, such as "0", "2*pi" or "360 deg", as radians.
+      const t0 = Units.evaluate(curve.t0, "rad");
+      const t1 = Units.evaluate(curve.t1, "rad");
       // The kernel fits a curve to the formulas; the second value it returns
       // (the fit's largest deviation) is not needed here.
       const [profile] = Profile.equation(curve.x, curve.y, { t: [t0, t1], params });
@@ -82,17 +79,6 @@ function draw() {
     view.frame();
     framed = true;
   }
-}
-
-// One end of a t range, from its text: a number ("15", "-1.5"), or a number
-// times pi ("pi", "2*pi", "-pi", "0.5*pi"). Anything else is NaN.
-function bound(text) {
-  const s = text.trim();
-  if (!s.endsWith("pi")) return s === "" ? NaN : Number(s);
-  const k = s.slice(0, -2).replace(/\*$/, "").trim(); // what multiplies pi
-  if (k === "") return Math.PI;
-  if (k === "-") return -Math.PI;
-  return Number(k) * Math.PI;
 }
 
 // Redraw a moment after the last keystroke, not on every one.
