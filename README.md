@@ -20,7 +20,7 @@ python -m http.server 8000
 
 Then open http://localhost:8000.
 
-There is no install and no build step. `index.html` loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.2) from jsDelivr through an import map.
+There is no install and no build step. `index.html` loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.3) from jsDelivr through an import map.
 
 ## Using it
 
@@ -41,12 +41,13 @@ If a formula is wrong, the kernel's message shows under that curve. The other cu
 
 - A curve is `x(t)` and `y(t)`. The value `t` runs from "t from" to "t to".
 - Angles are in radians, so one turn is `t` from 0 to `2*pi`.
+- A fixed angle can be written in degrees: `cos(30 deg)` or `cos(deg(30))`. `t` itself is a plain number, so add radians to it: `cos(t + pi/6)`.
 - "t from" and "t to" take a number (`15`, `-1.5`) or a number times pi (`pi`, `2*pi`, `-pi`, `0.5*pi`).
 - Use a parameter by its name, for example `r*cos(n*t)`.
 - A graph `y = f(x)` is a curve with x = `t`.
 - Operators: `+ - * / ^` (`^` is power), and parentheses.
 - Constant: `pi`.
-- Functions: `sin cos tan asin acos atan atan2 sqrt abs min max clamp round floor ceil`.
+- Functions: `sin cos tan asin acos atan atan2 deg sqrt abs min max clamp round floor ceil`.
 - `if(condition, a, b)`, with the comparisons `< <= == != >= >`.
 
 ## How it works
