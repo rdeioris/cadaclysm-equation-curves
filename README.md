@@ -40,7 +40,8 @@ If a formula is wrong, the kernel's message shows under that curve. The other cu
 ## Formulas
 
 - A curve is `x(t)` and `y(t)`. The value `t` runs from "t from" to "t to".
-- Angles are in degrees, so one turn is `t` from 0 to 360.
+- Angles are in radians, so one turn is `t` from 0 to `2*pi`.
+- "t from" and "t to" take a number (`15`, `-1.5`) or a number times pi (`pi`, `2*pi`, `-pi`, `0.5*pi`).
 - Use a parameter by its name, for example `r*cos(n*t)`.
 - A graph `y = f(x)` is a curve with x = `t`.
 - Operators: `+ - * / ^` (`^` is power), and parentheses.
