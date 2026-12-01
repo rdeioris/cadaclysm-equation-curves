@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Animated equation curves</title>
+  <style>
+  * { box-sizing: border-box; }
+  body { margin: 0; display: flex; height: 100vh; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+  aside { width: 380px; padding: 16px; overflow-y: auto; background: #f6f6f4; border-right: 1px solid #ddd; }
+  main { flex: 1; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .hint { color: #666; margin: 0; }
+  .pages { margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .curve { padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .curve .row label { width: 18px; color: #666; }
+  input { font: inherit; padding: 3px 5px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  input[type="text"] { flex: 1; font-family: ui-monospace, monospace; }
+  input[type="number"] { width: 70px; }
+  input[type="color"] { width: 32px; height: 26px; padding: 1px; }
+  input[type="range"] { flex: 1; }
+  button { font: inherit; padding: 3px 10px; }
+  .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
+  .error:empty { display: none; }
+  .clock { margin-top: 12px; }
+  #time, #speed-text { font-family: ui-monospace, monospace; font-size: 12px; }
+  #play { width: 64px; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: auto; }
+    aside { width: auto; border-right: 0; }
+    main { height: 70vh; }
+  }
+  </style>
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Animated equation curves</h1>
+    <p class="pages"><a href="minimal-2d.html">Minimal 2D</a> · <a href="2d.html">2D</a> · <a href="svg-2d.html">SVG 2D</a> · <a href="audio-1d.html">Audio 1D</a> · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a> · Animated 2D · <a href="morph-3d.html">Morph 3D</a></p>
+    <p class="hint">Each curve is <code>x(t)</code> and <code>y(t)</code>. Every formula and both ends of <code>t</code> may use <code>time</code>, the seconds since Play. Angles are in radians: one turn is <code>2*pi</code>.</p>
+
+    <div class="clock">
+      <div class="row">
+        <button id="play">Pause</button>
+        <span id="time">time = 0.00 s</span>
+      </div>
+      <div class="row">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="0.1" max="3" step="0.1" value="1">
+        <span id="speed-text">1.0x</span>
+      </div>
+    </div>
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Curves</h2>
+    <div id="curves"></div>
+    <button id="add-curve">Add curve</button>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+  </main>
+  <script type="module">
+  // Animated equation curves: curves defined by formulas x(t) and y(t) that may
+  // use `time`, redrawn by the cadaclysm kernel and View many times a second.
+  //
+  // The script has five parts:
+  //   1. Load the kernel and make the View.
+  //   2. The state: the parameters, the curves and the clock.
+  //   3. Drawing: each curve becomes a kernel profile at the current time.
+  //   4. The clock: Play/Pause, Speed, and the animation loop.
+  //   5. The sidebar: one row per parameter and per curve.
+
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, Document, Profile } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  // ---- 1. The kernel and the View ------------------------------------------
+
+  // No license is needed: the kernel and the View run in full without one.
+  await load({ backend: "wasm", wasm });
+
+  const view = await View.create(document.getElementById("view"));
+  view.standard("top");       // look straight down on the XY plane
+  view.setOrthographic(true); // no perspective: a flat drawing
+
+  // The ends of t may use `time` and the parameters, so they are read with the
+  // kernel's expression language: a document with no nodes is just an evaluator.
+  const formulas = new Document();
+
+  // ---- 2. The state ---------------------------------------------------------
+
+  // Names the formulas can use, and their values. `time` is added each frame.
+  const parameters = [
+    { name: "r", value: 10 },
+    { name: "n", value: 5 },
+    { name: "a", value: 3 },
+    { name: "b", value: 2 },
+  ];
+
+  // Each curve: the formulas x(t) and y(t), the range of t, and a colour.
+  const curves = [
+    // A rose with n petals, turning.
+    { x: "r*cos(n*t + time)*cos(t)", y: "r*cos(n*t + time)*sin(t)", t0: "0", t1: "2*pi", colour: "#d1495b" },
+    // A Lissajous figure, drifting.
+    { x: "r*sin(a*t + time)", y: "r*sin(b*t)", t0: "0", t1: "2*pi", colour: "#00798c" },
+    // A spiral, breathing in and out.
+    { x: "(1 + 0.3*sin(2*time))*t*cos(t)", y: "(1 + 0.3*sin(2*time))*t*sin(t)", t0: "0", t1: "6*pi", colour: "#edae49" },
+    // A spirograph (a hypotrochoid, closing after three turns) that draws itself
+    // in 4 s, then starts again every 8 s. t must end past where it starts, so
+    // the end is never less than 0.01.
+    { x: "4*cos(t) + 10*cos(2*t/3)", y: "4*sin(t) - 10*sin(2*t/3)", t0: "0",
+      t1: "max(0.01, 6*pi*min(1, (time - 8*floor(time/8))/4))", colour: "#30638e" },
+  ];
+
+  let time = 0;        // seconds since Play, at Speed
+  let playing = true;
+
+  // ---- 3. Drawing -----------------------------------------------------------
+
+  const shown = new Map(); // curve -> its View item
+
+  function draw() {
+    // The parameters as { name: value }, skipping half-typed rows, and the time.
+    const params = {};
+    for (const p of parameters) {
+      if (p.name.trim() !== "" && Number.isFinite(p.value)) params[p.name.trim()] = p.value;
+    }
+    params.time = time;
+
+    curves.forEach((curve, index) => {
+      // A View item for a profile cannot be changed in place: remove the old
+      // one and show the new one.
+      shown.get(curve)?.remove();
+      shown.delete(curve);
+      try {
+        const t0 = formulas.eval(curve.t0, params);
+        const t1 = formulas.eval(curve.t1, params);
+        // The kernel fits a curve to the formulas at this time.
+        const [profile] = Profile.equation(curve.x, curve.y, { t: [t0, t1], params });
+        shown.set(curve, view.showProfiles(profile, curve.colour));
+        showError(index, "");
+      } catch (error) {
+        // This curve stays blank until it is fixed; the others keep moving.
+        showError(index, error.message);
+      }
+    });
+
+  }
+
+  // Each curve's error message goes under its row, empty when the curve draws.
+  function showError(index, message) {
+    const row = document.querySelectorAll("#curves .curve")[index];
+    const error = row?.querySelector(".error");
+    if (error && error.textContent !== message) error.textContent = message;
+  }
+
+  // While paused, redraw a moment after the last keystroke, at the same time.
+  // While playing, the next frame picks the edit up anyway.
+  let timer = 0;
+  function redrawSoon() {
+    clearTimeout(timer);
+    if (!playing) timer = setTimeout(draw, 150);
+  }
+
+  document.getElementById("frame").addEventListener("click", () => view.frame());
+  document.getElementById("status").textContent = "";
+
+  // ---- 4. The clock ---------------------------------------------------------
+
+  const playButton = document.getElementById("play");
+  const timeText = document.getElementById("time");
+  const speedInput = document.getElementById("speed");
+  const speedText = document.getElementById("speed-text");
+
+  playButton.addEventListener("click", () => {
+    playing = !playing;
+    playButton.textContent = playing ? "Pause" : "Play";
+    last = performance.now();
+  });
+  speedInput.addEventListener("input", () => {
+    speedText.textContent = Number(speedInput.value).toFixed(1) + "x";
+  });
+
+  // One loop for the whole page. A rebuild can take longer than a screen
+  // refresh, so the next one waits at least as long as the last one took:
+  // frames are dropped, never queued.
+  let last = performance.now();
+  let next = 0;
+  function tick(now) {
+    requestAnimationFrame(tick);
+    if (playing) time += (now - last) / 1000 * Number(speedInput.value);
+    last = now;
+    timeText.textContent = `time = ${time.toFixed(2)} s`;
+    if (!playing || now < next) return;
+    const start = performance.now();
+    draw();
+    const took = performance.now() - start;
+    next = start + Math.max(took, 1000 / 60);
+  }
+
+  // ---- 5. The sidebar -------------------------------------------------------
+
+  // A text or number box that writes back into the state and redraws.
+  function field(value, label, onInput, type = "text") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.placeholder = input.ariaLabel = label;
+    input.addEventListener("input", () => {
+      // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+      const number = input.value === "" ? NaN : Number(input.value);
+      onInput(type === "number" ? number : input.value);
+      redrawSoon();
+    });
+    return input;
+  }
+
+  function removeButton(onClick) {
+    const button = document.createElement("button");
+    button.textContent = "×";
+    button.title = "Remove";
+    button.addEventListener("click", () => { onClick(); renderSidebar(); draw(); });
+    return button;
+  }
+
+  function labelled(text, ...inputs) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = text;
+    row.append(label, ...inputs);
+    return row;
+  }
+
+  function parameterRow(p) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(
+      field(p.name, "name", (v) => { p.name = v; }),
+      field(p.value, "value", (v) => { p.value = v; }, "number"),
+      removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
+    );
+    return row;
+  }
+
+  function curveRow(c) {
+    const box = document.createElement("div");
+    box.className = "curve";
+    const error = document.createElement("p");
+    error.className = "error";
+    box.append(
+      labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
+      labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
+      labelled("t",
+        field(c.t0, "t from", (v) => { c.t0 = v; }),
+        field(c.t1, "t to", (v) => { c.t1 = v; }),
+        field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
+        removeButton(() => {
+          shown.get(c)?.remove();
+          shown.delete(c);
+          curves.splice(curves.indexOf(c), 1);
+        }),
+      ),
+      error,
+    );
+    return box;
+  }
+
+  function renderSidebar() {
+    document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+    document.getElementById("curves").replaceChildren(...curves.map(curveRow));
+  }
+
+  document.getElementById("add-parameter").addEventListener("click", () => {
+    parameters.push({ name: "k", value: 1 });
+    renderSidebar();
+    draw();
+  });
+
+  document.getElementById("add-curve").addEventListener("click", () => {
+    curves.push({ x: "r*cos(t + time)", y: "r*sin(2*t)", t0: "0", t1: "2*pi", colour: "#6a4c93" });
+    renderSidebar();
+    draw();
+  });
+
+  renderSidebar();
+  // Frame the drawing once, at the time the spiral breathes out furthest
+  // (sin(2*time) = 1), so nothing leaves the view later; then start at 0.
+  time = Math.PI / 4;
+  draw();
+  view.frame();
+  time = 0;
+  draw();
+  requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
