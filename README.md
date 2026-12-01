@@ -2,8 +2,9 @@
 
 Type a formula and see the curve. The curves are fitted and drawn by the cadaclysm kernel and View, running in your browser.
 
-There are three examples, each one self-contained HTML file, and a landing page (`index.html`) that links to them:
+There are four examples, each one self-contained HTML file, and a landing page (`index.html`) that links to them:
 
+- `1d.html`: graphs `y(x)`, each one playable as a sound.
 - `2d.html`: curves in the plane, `x(t)` and `y(t)`.
 - `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`. Click a curve to read its `t` and its point.
 - `minimal.html`: the smallest page that draws one curve, a starting point to copy.
@@ -13,6 +14,7 @@ There are three examples, each one self-contained HTML file, and a landing page 
 Open the live pages:
 
 - All the examples: https://rdeioris.github.io/cadaclysm-equation-curves/
+- 1D: https://rdeioris.github.io/cadaclysm-equation-curves/1d.html
 - 2D: https://rdeioris.github.io/cadaclysm-equation-curves/2d.html
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
 - Minimal: https://rdeioris.github.io/cadaclysm-equation-curves/minimal.html
@@ -27,9 +29,30 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/2d.html, http://localhost:8000/3d.html, http://localhost:8000/minimal.html.
+Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/1d.html, http://localhost:8000/2d.html, http://localhost:8000/3d.html, http://localhost:8000/minimal.html.
 
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
+
+## The 1D page
+
+![Four waveforms: a sine, a square, a sawtooth and an organ tone, with the sine playing](screenshots/1d.png)
+
+Each curve is a graph `y(x)`, with a range for `x` and a colour. The range is one cycle of a sound, and Pitch (Hz) sets how many times a second it repeats.
+
+- Play turns a curve into a sound, Stop ends it. The volume slider sets how loud it is.
+- The starters are a sine, a square wave (its first four odd harmonics), a sawtooth and an organ tone, `sin(x) + a*sin(2*x) + b*sin(4*x)` with the parameters `a` and `b`.
+- Change a formula, a parameter or the pitch while a curve plays, and you hear the change.
+- Click a curve to read it, for example `curve 1, x = 1.387, y = 0.983`.
+
+The curve is fitted with `x` itself as the variable. To make the sound, the page samples one cycle at the audio rate, removes the average, scales the loudest sample to 1, and loops the result:
+
+```js
+const curve = NurbsCurve.fromEquation("x", y, "0", { t: [x0, x1], params, var: "x" });
+const item = view.showNurbs(curve, colour);
+
+// One cycle: sampleRate / pitch samples across [x0, x1]. The curve's parameter is x.
+for (let i = 0; i < n; i++) samples[i] = curve.point(x0 + (x1 - x0) * i / n)[1];
+```
 
 ## The 2D page
 
@@ -91,7 +114,7 @@ view.frame();
 
 ## Formulas
 
-- A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to".
+- A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to". On the 1D page the variable is `x` instead, from "x from" to "x to".
 - Angles are in radians, so one turn is `t` from 0 to `2*pi`.
 - A fixed angle can be written in degrees: `cos(30 deg)` or `cos(deg(30))`. `t` itself is a plain number, so add radians to it: `cos(t + pi/6)`.
 - "t from" and "t to" take a formula without parameters: `15`, `-pi`, `pi/2`, `6*pi*2`, `360 deg`.
@@ -104,12 +127,12 @@ view.frame();
 
 ## How it works
 
-The 2D and 3D pages' scripts are in parts, each marked by a comment.
+The 1D, 2D and 3D pages' scripts are in parts, each marked by a comment.
 
 1. Load the kernel and make the View.
 2. The state: a `parameters` array and a `curves` array.
 3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
-4. On the 3D page, clicking: a press and release in the same place asks the View for a pick.
+4. On the 1D page, the sound. On the 1D and 3D pages, clicking: a press and release in the same place asks the View for a pick.
 5. The sidebar, built from the state.
 
 ## Packages
