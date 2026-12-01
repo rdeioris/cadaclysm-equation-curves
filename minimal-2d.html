@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minimal 2D equation curve</title>
+  <style>
+  body { margin: 0; height: 100vh; font: 14px/1.4 system-ui, sans-serif; }
+  nav { position: absolute; margin: 8px 12px; padding: 2px 8px; background: #fff; border-radius: 4px; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  </style>
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <nav>Minimal 2D · <a href="2d.html">2D</a> · <a href="audio-1d.html">Audio 1D</a> · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a></nav>
+  <canvas id="view"></canvas>
+  <script type="module">
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, Profile } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  await load({ backend: "wasm", wasm });
+  const view = await View.create(document.getElementById("view"));
+  view.standard("top");       // look straight down on the XY plane
+  view.setOrthographic(true); // no perspective: a flat drawing
+
+  // A rose of three petals: x(t) and y(t), with t in radians, half a turn.
+  const [profile] = Profile.equation("cos(3*t)*cos(t)", "cos(3*t)*sin(t)", { t: [0, Math.PI] });
+  view.showProfiles(profile, "#d1495b");
+  view.frame();
+  </script>
+</body>
+</html>

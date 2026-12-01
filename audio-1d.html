@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Equation curves as sound</title>
+  <style>
+  * { box-sizing: border-box; }
+  body { margin: 0; display: flex; height: 100vh; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+  aside { width: 380px; padding: 16px; overflow-y: auto; background: #f6f6f4; border-right: 1px solid #ddd; }
+  main { flex: 1; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .hint { color: #666; margin: 0; }
+  .pages { margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .sound label { width: 80px; color: #666; }
+  .curve { padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .curve .row label { width: 18px; color: #666; }
+  input { font: inherit; padding: 3px 5px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  input[type="text"] { flex: 1; font-family: ui-monospace, monospace; }
+  input[type="number"] { width: 70px; }
+  input[type="color"] { width: 32px; height: 26px; padding: 1px; }
+  input[type="range"] { flex: 1; }
+  button { font: inherit; padding: 3px 10px; }
+  .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
+  .error:empty { display: none; }
+  #status { display: block; margin-top: 6px; font-family: ui-monospace, monospace; font-size: 12px; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: auto; }
+    aside { width: auto; border-right: 0; }
+    main { height: 70vh; }
+  }
+  </style>
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Equation curves as sound</h1>
+    <p class="pages"><a href="minimal-2d.html">Minimal 2D</a> · <a href="2d.html">2D</a> · Audio 1D · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a></p>
+    <p class="hint">Each curve is <code>y(x)</code>. Its x range is one cycle of a sound, and Pitch sets how many times a second it repeats.</p>
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
+
+    <h2>Sound</h2>
+    <div class="sound">
+      <div class="row"><label for="pitch">Pitch (Hz)</label><input id="pitch" type="number" value="220" min="20" max="2000"></div>
+      <div class="row"><label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.01" value="0.3"></div>
+    </div>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Curves</h2>
+    <div id="curves"></div>
+    <button id="add-curve">Add curve</button>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+  </main>
+  <script type="module">
+  // Equation curves as sound: graphs y(x), drawn by the cadaclysm kernel and
+  // View in the browser, and played as sounds: the x range is one cycle of the wave.
+  //
+  // The script has six parts:
+  //   1. Load the kernel and make the View.
+  //   2. The state: the parameters and the curves.
+  //   3. Drawing: each curve becomes a kernel profile, shown in the View.
+  //   4. Sound: a curve, sampled over one cycle, loops as a waveform.
+  //   5. Clicking: a click on a curve names it, its x and its y.
+  //   6. The sidebar: one row per parameter and per curve.
+
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, Document, Profile, Units } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  // ---- 1. The kernel and the View ------------------------------------------
+
+  // No license is needed: the kernel and the View run in full without one.
+  await load({ backend: "wasm", wasm });
+
+  const canvas = document.getElementById("view");
+  const view = await View.create(canvas);
+  view.standard("top");        // look straight down on the XY plane
+  view.setOrthographic(true);  // no perspective: a flat drawing
+  view.setLayer("grid", true); // the grid
+
+  // The sound evaluates the formulas itself, exactly, with the kernel's
+  // expression language: a document with no nodes is just an evaluator.
+  const formulas = new Document();
+
+  // ---- 2. The state ---------------------------------------------------------
+
+  // Names the formulas can use, and their values.
+  const parameters = [
+    { name: "a", value: 0.5 },
+    { name: "b", value: 0.25 },
+  ];
+
+  // Each curve: the formula y(x), the range of x (one cycle), and a colour.
+  const curves = [
+    // A sine: a pure tone.
+    { y: "sin(x)", x0: "0", x1: "2*pi", colour: "#d1495b" },
+    // A square wave, from its first four odd harmonics.
+    { y: "sin(x) + sin(3*x)/3 + sin(5*x)/5 + sin(7*x)/7", x0: "0", x1: "2*pi", colour: "#00798c" },
+    // A sawtooth: a ramp from -1 to 1, then a jump back.
+    { y: "x/pi - 1", x0: "0", x1: "2*pi", colour: "#edae49" },
+    // An organ: the tone and two octaves above it, a and b as loud.
+    { y: "sin(x) + a*sin(2*x) + b*sin(4*x)", x0: "0", x1: "2*pi", colour: "#30638e" },
+  ];
+
+  // ---- 3. Drawing -----------------------------------------------------------
+
+  let shown = [];      // the current curves: { item, index, y, x0, x1 }
+  let shownParams = {}; // the parameters they were drawn with
+  let framed = false;  // the camera frames the drawing once, the first time
+
+  function draw() {
+    // Take the old drawing away.
+    for (const { item } of shown) item.remove();
+    shown = [];
+
+    // The parameters as { name: value }, skipping half-typed rows.
+    const params = {};
+    for (const p of parameters) {
+      if (p.name.trim() !== "" && Number.isFinite(p.value)) params[p.name.trim()] = p.value;
+    }
+
+    curves.forEach((curve, index) => {
+      try {
+        // The ends of the range, such as "0", "2*pi" or "360 deg", as radians.
+        const x0 = Units.evaluate(curve.x0, "rad");
+        const x1 = Units.evaluate(curve.x1, "rad");
+        // The graph is the curve (x, y(x)) with x itself the variable. The kernel
+        // fits a curve to the formulas; the fit's largest deviation is not needed.
+        const [profile] = Profile.equation("x", curve.y, { t: [x0, x1], params, var: "x" });
+        shown.push({ item: view.showProfiles(profile, curve.colour), index, y: curve.y, x0, x1 });
+        showError(index, "");
+      } catch (error) {
+        showError(index, error.message);
+      }
+    });
+
+    shownParams = params;
+    if (!framed && shown.length > 0) {
+      view.frame();
+      framed = true;
+    }
+    refreshSound();
+  }
+
+  // Redraw a moment after the last keystroke, not on every one.
+  let timer = 0;
+  function redrawSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(draw, 150);
+  }
+
+  // Each curve's error message goes under its row, empty when the curve draws.
+  function showError(index, message) {
+    const row = document.querySelectorAll("#curves .curve")[index];
+    if (row) row.querySelector(".error").textContent = message;
+  }
+
+  const status = document.getElementById("status");
+  document.getElementById("frame").addEventListener("click", () => view.frame());
+  // The kernel is loaded: say what a click does.
+  status.textContent = "Click a curve, or play one.";
+
+  // ---- 4. Sound -------------------------------------------------------------
+
+  let audio = null;    // the AudioContext, made on the first Play (browsers ask for a click)
+  let gain = null;     // the volume
+  let source = null;   // the looping buffer now playing
+  let playing = null;  // the curve playing, or null
+
+  const pitchInput = document.getElementById("pitch");
+  const volumeInput = document.getElementById("volume");
+
+  // One cycle of the curve as a waveform: N samples across its x range, where
+  // N samples at the context's rate last one period of the pitch.
+  function waveform(shownCurve) {
+    const pitch = Number(pitchInput.value);
+    const n = Math.round(audio.sampleRate / (pitch > 0 ? pitch : 220));
+    const samples = new Float32Array(n);
+    const { y, x0, x1 } = shownCurve;
+    // y(x) itself at each sample, not the fitted curve: the formula, exactly.
+    for (let i = 0; i < n; i++) samples[i] = formulas.eval(y, { ...shownParams, x: x0 + (x1 - x0) * i / n });
+    // No offset, and the loudest sample at 1.
+    const mean = samples.reduce((s, v) => s + v, 0) / n;
+    let peak = 0;
+    for (let i = 0; i < n; i++) { samples[i] -= mean; peak = Math.max(peak, Math.abs(samples[i])); }
+    if (peak > 0) for (let i = 0; i < n; i++) samples[i] /= peak;
+    const buffer = audio.createBuffer(1, n, audio.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    return buffer;
+  }
+
+  function stopSound() {
+    if (source) { source.stop(); source.disconnect(); source = null; }
+  }
+
+  // Play the playing curve as it is now: after a redraw, a pitch change or Play.
+  function refreshSound() {
+    stopSound();
+    if (!playing || !audio) return;
+    const shownCurve = shown.find((s) => s.index === curves.indexOf(playing));
+    if (!shownCurve) return; // the curve has an error: silence until it draws again
+    source = audio.createBufferSource();
+    source.buffer = waveform(shownCurve);
+    source.loop = true;
+    source.connect(gain);
+    source.start();
+  }
+
+  function togglePlay(curve) {
+    if (!audio) {
+      audio = new AudioContext();
+      gain = audio.createGain();
+      gain.gain.value = Number(volumeInput.value);
+      gain.connect(audio.destination);
+    }
+    audio.resume();
+    playing = playing === curve ? null : curve;
+    refreshSound();
+    renderSidebar();
+  }
+
+  pitchInput.addEventListener("input", () => { if (Number(pitchInput.value) > 0) refreshSound(); });
+  volumeInput.addEventListener("input", () => { if (gain) gain.gain.value = Number(volumeInput.value); });
+
+  // ---- 5. Clicking ----------------------------------------------------------
+
+  // A click is a press and release in the same place; a drag pans instead.
+  let down = null;
+  canvas.addEventListener("pointerdown", (e) => { down = [e.offsetX, e.offsetY]; });
+  canvas.addEventListener("pointerup", async (e) => {
+    if (!down || Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 4) return;
+    down = null;
+    // The View picks in device pixels. The answer names the item hit and the
+    // point there: on a graph, its x and its y.
+    const ratio = window.devicePixelRatio || 1;
+    const hit = await view.pick(e.offsetX * ratio, e.offsetY * ratio);
+    const curve = hit && shown.find((s) => s.item.id === hit.item);
+    if (!curve || !hit.point) {
+      status.textContent = "Nothing there.";
+      return;
+    }
+    const f = (v) => v.toFixed(3);
+    status.textContent = `curve ${curve.index + 1}, x = ${f(hit.point[0])}, y = ${f(hit.point[1])}`;
+  });
+
+  // ---- 6. The sidebar -------------------------------------------------------
+
+  // A text or number box that writes back into the state and redraws.
+  function field(value, label, onInput, type = "text") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.placeholder = input.ariaLabel = label;
+    input.addEventListener("input", () => {
+      // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+      const number = input.value === "" ? NaN : Number(input.value);
+      onInput(type === "number" ? number : input.value);
+      redrawSoon();
+    });
+    return input;
+  }
+
+  function button(text, title, onClick) {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function removeButton(onClick) {
+    return button("×", "Remove", () => { onClick(); renderSidebar(); draw(); });
+  }
+
+  function labelled(text, ...inputs) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = text;
+    row.append(label, ...inputs);
+    return row;
+  }
+
+  function parameterRow(p) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(
+      field(p.name, "name", (v) => { p.name = v; }),
+      field(p.value, "value", (v) => { p.value = v; }, "number"),
+      removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
+    );
+    return row;
+  }
+
+  function curveRow(c) {
+    const box = document.createElement("div");
+    box.className = "curve";
+    const error = document.createElement("p");
+    error.className = "error";
+    box.append(
+      labelled("y", field(c.y, "y(x)", (v) => { c.y = v; })),
+      labelled("x",
+        field(c.x0, "x from", (v) => { c.x0 = v; }),
+        field(c.x1, "x to", (v) => { c.x1 = v; }),
+        field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
+        button(playing === c ? "Stop" : "Play", "Play this curve as a sound", () => togglePlay(c)),
+        removeButton(() => {
+          if (playing === c) playing = null;
+          curves.splice(curves.indexOf(c), 1);
+        }),
+      ),
+      error,
+    );
+    return box;
+  }
+
+  // Rebuilding the rows keeps each curve's error message.
+  function renderSidebar() {
+    const errors = [...document.querySelectorAll("#curves .curve .error")].map((e) => e.textContent);
+    document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+    document.getElementById("curves").replaceChildren(...curves.map(curveRow));
+    errors.forEach((message, index) => showError(index, message));
+  }
+
+  document.getElementById("add-parameter").addEventListener("click", () => {
+    parameters.push({ name: "k", value: 1 });
+    renderSidebar();
+    draw();
+  });
+
+  document.getElementById("add-curve").addEventListener("click", () => {
+    curves.push({ y: "sin(x)*sin(x/2)", x0: "0", x1: "2*pi", colour: "#6a4c93" });
+    renderSidebar();
+    draw();
+  });
+
+  renderSidebar();
+  draw();
+  </script>
+</body>
+</html>

@@ -2,21 +2,23 @@
 
 Type a formula and see the curve. The curves are fitted and drawn by the cadaclysm kernel and View, running in your browser.
 
-Start with the minimal example: one curve in about thirty lines, to copy into your own page. Then the other three show more, each one self-contained HTML file, with a landing page (`index.html`) that links to them all:
+Start with Minimal 2D: one curve in the plane in about thirty lines, to copy into your own page. The examples go from the plane to space, each one a self-contained HTML file, with a landing page (`index.html`) that links to them all:
 
-- `minimal.html`: the smallest page that draws one curve. Start here.
-- `1d.html`: graphs `y(x)`, each one playable as a sound.
-- `2d.html`: curves in the plane, `x(t)` and `y(t)`.
-- `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`. Click a curve to read its `t` and its point.
+- `minimal-2d.html`: the smallest page that draws one curve in the plane, as a kernel profile. Start here.
+- `2d.html`: curves in the plane, `x(t)` and `y(t)`, as profiles.
+- `audio-1d.html`: graphs `y(x)`, as profiles, each one playable as a sound.
+- `minimal-3d.html`: the smallest page that draws one curve in space, as a NURBS curve.
+- `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`, as NURBS curves. Click a curve to read its `t` and its point.
 
 ## Try it
 
 Open the live pages:
 
 - All the examples: https://rdeioris.github.io/cadaclysm-equation-curves/
-- Minimal: https://rdeioris.github.io/cadaclysm-equation-curves/minimal.html
-- 1D: https://rdeioris.github.io/cadaclysm-equation-curves/1d.html
+- Minimal 2D: https://rdeioris.github.io/cadaclysm-equation-curves/minimal-2d.html
 - 2D: https://rdeioris.github.io/cadaclysm-equation-curves/2d.html
+- Audio 1D: https://rdeioris.github.io/cadaclysm-equation-curves/audio-1d.html
+- Minimal 3D: https://rdeioris.github.io/cadaclysm-equation-curves/minimal-3d.html
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
@@ -29,46 +31,29 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/minimal.html, http://localhost:8000/1d.html, http://localhost:8000/2d.html, http://localhost:8000/3d.html.
+Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/minimal-2d.html, http://localhost:8000/2d.html, http://localhost:8000/audio-1d.html, http://localhost:8000/minimal-3d.html, http://localhost:8000/3d.html.
 
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
 
-## The minimal page
+The old addresses `minimal.html` and `1d.html` redirect to `minimal-3d.html` and `audio-1d.html`.
 
-![One helix in the View](screenshots/minimal.png)
+## Minimal 2D
+
+![A rose of three petals](screenshots/minimal-2d.png)
 
 Start here. About thirty lines: the import map, a canvas, and a few calls. Copy the file and change the formulas.
 
 ```js
 await load({ backend: "wasm", wasm });
 const view = await View.create(document.getElementById("view"));
-const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
-view.showNurbs(curve, "#d1495b");
+view.standard("top");
+view.setOrthographic(true);
+const [profile] = Profile.equation("cos(3*t)*cos(t)", "cos(3*t)*sin(t)", { t: [0, Math.PI] });
+view.showProfiles(profile, "#d1495b");
 view.frame();
 ```
 
-## The 1D page
-
-![Four waveforms: a sine, a square, a sawtooth and an organ tone, with the sine playing](screenshots/1d.png)
-
-Each curve is a graph `y(x)`, with a range for `x` and a colour. The range is one cycle of a sound, and Pitch (Hz) sets how many times a second it repeats.
-
-- Play turns a curve into a sound, Stop ends it. The volume slider sets how loud it is.
-- The starters are a sine, a square wave (its first four odd harmonics), a sawtooth and an organ tone, `sin(x) + a*sin(2*x) + b*sin(4*x)` with the parameters `a` and `b`.
-- Change a formula, a parameter or the pitch while a curve plays, and you hear the change.
-- Click a curve to read it, for example `curve 1, x = 1.387, y = 0.983`.
-
-The curve is fitted with `x` itself as the variable. To make the sound, the page samples one cycle at the audio rate, removes the average, scales the loudest sample to 1, and loops the result:
-
-```js
-const curve = NurbsCurve.fromEquation("x", y, "0", { t: [x0, x1], params, var: "x" });
-const item = view.showNurbs(curve, colour);
-
-// One cycle: sampleRate / pitch samples across [x0, x1]. The curve's parameter is x.
-for (let i = 0; i < n; i++) samples[i] = curve.point(x0 + (x1 - x0) * i / n)[1];
-```
-
-## The 2D page
+## 2D
 
 ![Four curves: a rose, a Lissajous figure, a spiral and a sine graph](screenshots/2d.png)
 
@@ -92,7 +77,42 @@ const [profile] = Profile.equation(x, y, { t: [t0, t1], params });
 const item = view.showProfiles(profile, colour);
 ```
 
-## The 3D page
+## Audio 1D
+
+![Four waveforms: a sine, a square, a sawtooth and an organ tone, with the sine playing](screenshots/audio-1d.png)
+
+Each curve is a graph `y(x)`, with a range for `x` and a colour. The range is one cycle of a sound, and Pitch (Hz) sets how many times a second it repeats.
+
+- Play turns a curve into a sound, Stop ends it. The volume slider sets how loud it is.
+- The starters are a sine, a square wave (its first four odd harmonics), a sawtooth and an organ tone, `sin(x) + a*sin(2*x) + b*sin(4*x)` with the parameters `a` and `b`.
+- Change a formula, a parameter or the pitch while a curve plays, and you hear the change.
+- Click a curve to read it, for example `curve 1, x = 1.387, y = 0.983`.
+
+Each curve is a kernel profile, fitted with `x` itself as the variable, and drawn like the 2D page's. A click reads `x` and `y` from the point the pick hit. The sound uses the formula itself, not the fitted curve: the page evaluates `y` exactly with the kernel's expression language at one cycle of samples, removes the average, scales the loudest sample to 1, and loops the result:
+
+```js
+const [profile] = Profile.equation("x", y, { t: [x0, x1], params, var: "x" });
+const item = view.showProfiles(profile, colour);
+
+// One cycle: sampleRate / pitch samples across [x0, x1], y(x) evaluated exactly.
+const formulas = new Document();
+for (let i = 0; i < n; i++) samples[i] = formulas.eval(y, { ...params, x: x0 + (x1 - x0) * i / n });
+```
+## Minimal 3D
+
+![One helix in the View](screenshots/minimal-3d.png)
+
+The same thirty lines in space: a NURBS curve, fitted to `x(t)`, `y(t)` and `z(t)`, shown with `showNurbs`.
+
+```js
+await load({ backend: "wasm", wasm });
+const view = await View.create(document.getElementById("view"));
+const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
+view.showNurbs(curve, "#d1495b");
+view.frame();
+```
+
+## 3D
 
 ![A helix, a trefoil knot and a Viviani curve, with a clicked point on the helix](screenshots/3d.png)
 
@@ -114,7 +134,7 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 
 ## Formulas
 
-- A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to". On the 1D page the variable is `x` instead, from "x from" to "x to".
+- A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to". On the Audio 1D page the variable is `x` instead, from "x from" to "x to".
 - Angles are in radians, so one turn is `t` from 0 to `2*pi`.
 - A fixed angle can be written in degrees: `cos(30 deg)` or `cos(deg(30))`. `t` itself is a plain number, so add radians to it: `cos(t + pi/6)`.
 - "t from" and "t to" take a formula without parameters: `15`, `-pi`, `pi/2`, `6*pi*2`, `360 deg`.
@@ -127,12 +147,12 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 
 ## How it works
 
-The 1D, 2D and 3D pages' scripts are in parts, each marked by a comment.
+The 2D, Audio 1D and 3D pages' scripts are in parts, each marked by a comment.
 
 1. Load the kernel and make the View.
 2. The state: a `parameters` array and a `curves` array.
 3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
-4. On the 1D page, the sound. On the 1D and 3D pages, clicking: a press and release in the same place asks the View for a pick.
+4. On the Audio 1D page, the sound. On the Audio 1D and 3D pages, clicking: a press and release in the same place asks the View for a pick.
 5. The sidebar, built from the state.
 
 ## Packages
