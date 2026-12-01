@@ -33,8 +33,6 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/minimal-2d.html, http://localhost:8000/2d.html, http://localhost:8000/svg-2d.html, http://localhost:8000/audio-1d.html, http://localhost:8000/minimal-3d.html, http://localhost:8000/3d.html.
-
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
 
 The old addresses `minimal.html` and `1d.html` redirect to `minimal-3d.html` and `audio-1d.html`.
