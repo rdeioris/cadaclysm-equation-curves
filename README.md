@@ -14,6 +14,7 @@ Start with Minimal 2D: one curve in the plane in about thirty lines, to copy int
 - `morph-3d.html`: one curve in space turning into another, the in-betweens made by the kernel.
 - `intersections-2d.html`: curves in the plane and every place two of them cross, touch or overlap, found by the kernel.
 - `collisions-3d.html`: a ring sliding through a coil: the gap between two curves in space, and where they collide.
+- `anatomy-3d.html`: a dot running along one curve in space, with its frame, curvature, torsion, osculating circle, curvature comb and inflections.
 
 ## Try it
 
@@ -30,6 +31,7 @@ Open the live pages:
 - Morph 3D: https://rdeioris.github.io/cadaclysm-equation-curves/morph-3d.html
 - Intersections 2D: https://rdeioris.github.io/cadaclysm-equation-curves/intersections-2d.html
 - Collisions 3D: https://rdeioris.github.io/cadaclysm-equation-curves/collisions-3d.html
+- Anatomy 3D: https://rdeioris.github.io/cadaclysm-equation-curves/anatomy-3d.html
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
 
@@ -241,6 +243,38 @@ view.showLines([...pair.pointA, ...pair.pointB], colour);
 view.showText(pair.distance.toFixed(3), middle, { colour: "#ffffff", box: colour });
 ```
 
+## Anatomy 3D
+
+![A torus knot with its curvature comb, and the frame and osculating circle at a dot on it](screenshots/anatomy-3d.png)
+
+One curve in space, `x(t)`, `y(t)` and `z(t)`, and a dot that runs along it. At the dot the kernel gives the curve's frame and curvature:
+
+- the tangent (red), the normal toward the bend (green) and the binormal (blue);
+- the osculating circle (yellow), the circle that hugs the curve there, with a faint line to its centre. It hides where the curve is all but straight;
+- in the sidebar: `t`, the point, the speed `|r'|`, the curvature, the radius of the circle, the torsion and the arc length from the start.
+
+Over the whole curve:
+
+- the curvature comb: a tooth every 1/200 of the range, square to the curve on the outside of the bend and as long as the curvature there, and the line through the tips. "Comb" sets the longest tooth as a fraction of the curve's size;
+- the inflections, where the curve turns from bending one way to the other, as numbered orange dots and a list. A curve that twists in space usually has none.
+
+Play runs the dot over the whole range of `t` in 8 seconds at 1x; the slider moves it by hand, and so does a click on the curve. Start: a (2,3) torus knot, a helix, Viviani's curve, or an S-curve in the plane with five inflections.
+
+On the helix `r*cos(t)`, `r*sin(t)`, `c*t` the readout shows the textbook values: curvature `r/(r^2 + c^2)` and torsion `c/(r^2 + c^2)`, 0.300 and 0.100 for `r = 3`, `c = 1`. Curvature and torsion are second and third derivatives, so this page fits its curve tighter than the others, at degree 5 within 1e-6: the default fit is good to about 1e-4 in position, but only to about 1% in curvature.
+
+```js
+const curve = NurbsCurve.fromEquation(x, y, z, { t: [t0, t1], params, degree: 5, tolerance: 1e-6 });
+const c = curve.curvature(u);        // c.kappa, c.tangent, c.normal, c.binormal, c.centre
+const [p, d1, d2, d3] = curve.derivatives(u, 3);
+const n = cross(d1, d2);
+const torsion = dot(n, d3) / dot(n, n);
+const s = curve.lengthBetween(t0, u).length;
+const teeth = curve.comb(200, scale);  // [point, tip] pairs
+const turns = curve.inflections();     // each with .point and .parameter
+```
+
+The dot, the arrows and the circle are made once, then moved each frame with `setPoints` and `setLines`. The comb and the inflections are drawn again only when the curve or the comb scale change.
+
 ## Formulas
 
 - A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to". On the Audio 1D page the variable is `x` instead, from "x from" to "x to".
@@ -257,12 +291,12 @@ view.showText(pair.distance.toFixed(3), middle, { colour: "#ffffff", box: colour
 
 ## How it works
 
-The 2D, Audio 1D, 3D, Animated 2D, Morph 3D, Intersections 2D and Collisions 3D pages' scripts are in parts, each marked by a comment.
+The 2D, Audio 1D, 3D, Animated 2D, Morph 3D, Intersections 2D, Collisions 3D and Anatomy 3D pages' scripts are in parts, each marked by a comment.
 
 1. Load the kernel and make the View.
 2. The state: a `parameters` array and a `curves` array.
 3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
-4. On the Audio 1D page, the sound. On the Audio 1D, 3D and Collisions 3D pages, clicking: a press and release in the same place asks the View for a pick. On the Animated 2D, Morph 3D and Collisions 3D pages, the playback loop, one `requestAnimationFrame` loop for the page. On the Intersections 2D page, the hits of every pair of curves.
+4. On the Audio 1D page, the sound. On the Audio 1D, 3D, Collisions 3D and Anatomy 3D pages, clicking: a press and release in the same place asks the View for a pick. On the Animated 2D, Morph 3D, Collisions 3D and Anatomy 3D pages, the playback loop, one `requestAnimationFrame` loop for the page. On the Intersections 2D page, the hits of every pair of curves.
 5. The sidebar, built from the state.
 
 ## Packages
