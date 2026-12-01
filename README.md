@@ -2,22 +2,22 @@
 
 Type a formula and see the curve. The curves are fitted and drawn by the cadaclysm kernel and View, running in your browser.
 
-There are four examples, each one self-contained HTML file, and a landing page (`index.html`) that links to them:
+Start with the minimal example: one curve in about thirty lines, to copy into your own page. Then the other three show more, each one self-contained HTML file, with a landing page (`index.html`) that links to them all:
 
+- `minimal.html`: the smallest page that draws one curve. Start here.
 - `1d.html`: graphs `y(x)`, each one playable as a sound.
 - `2d.html`: curves in the plane, `x(t)` and `y(t)`.
 - `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`. Click a curve to read its `t` and its point.
-- `minimal.html`: the smallest page that draws one curve, a starting point to copy.
 
 ## Try it
 
 Open the live pages:
 
 - All the examples: https://rdeioris.github.io/cadaclysm-equation-curves/
+- Minimal: https://rdeioris.github.io/cadaclysm-equation-curves/minimal.html
 - 1D: https://rdeioris.github.io/cadaclysm-equation-curves/1d.html
 - 2D: https://rdeioris.github.io/cadaclysm-equation-curves/2d.html
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
-- Minimal: https://rdeioris.github.io/cadaclysm-equation-curves/minimal.html
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
 
@@ -29,9 +29,23 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/1d.html, http://localhost:8000/2d.html, http://localhost:8000/3d.html, http://localhost:8000/minimal.html.
+Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/minimal.html, http://localhost:8000/1d.html, http://localhost:8000/2d.html, http://localhost:8000/3d.html.
 
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
+
+## The minimal page
+
+![One helix in the View](screenshots/minimal.png)
+
+Start here. About thirty lines: the import map, a canvas, and a few calls. Copy the file and change the formulas.
+
+```js
+await load({ backend: "wasm", wasm });
+const view = await View.create(document.getElementById("view"));
+const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
+view.showNurbs(curve, "#d1495b");
+view.frame();
+```
 
 ## The 1D page
 
@@ -96,20 +110,6 @@ const item = view.showNurbs(curve, colour);
 
 const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 // hit.item is item.id, hit.t the curve's parameter there, hit.point the point
-```
-
-## The minimal page
-
-![One helix in the View](screenshots/minimal.png)
-
-About thirty lines: the import map, a canvas, and a few calls.
-
-```js
-await load({ backend: "wasm", wasm });
-const view = await View.create(document.getElementById("view"));
-const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
-view.showNurbs(curve, "#d1495b");
-view.frame();
 ```
 
 ## Formulas
