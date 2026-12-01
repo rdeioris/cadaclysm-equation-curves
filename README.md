@@ -1,12 +1,20 @@
 # Equation curves
 
-Type a formula for x(t) and y(t) and see the curve. The curves are fitted and drawn by the cadaclysm kernel and View, running in your browser.
+Type a formula and see the curve. The curves are fitted and drawn by the cadaclysm kernel and View, running in your browser.
 
-![Four curves: a rose, a Lissajous figure, a spiral and a sine graph](screenshots/curves.png)
+There are three examples, each one self-contained HTML file:
+
+- `index.html`: curves in the plane, `x(t)` and `y(t)`.
+- `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`. Click a curve to read its `t` and its point.
+- `minimal.html`: the smallest page that draws one curve, a starting point to copy.
 
 ## Try it
 
-Open the live page: https://rdeioris.github.io/cadaclysm-equation-curves/
+Open the live pages:
+
+- 2D: https://rdeioris.github.io/cadaclysm-equation-curves/
+- 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
+- Minimal: https://rdeioris.github.io/cadaclysm-equation-curves/minimal.html
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
 
@@ -18,11 +26,13 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000 (the 2D page), http://localhost:8000/3d.html or http://localhost:8000/minimal.html.
 
-There is no install and no build step. `index.html` loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.3) from jsDelivr through an import map.
+There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
 
-## Using it
+## The 2D page
+
+![Four curves: a rose, a Lissajous figure, a spiral and a sine graph](screenshots/2d.png)
 
 The sidebar has two lists.
 
@@ -37,9 +47,50 @@ If a formula is wrong, the kernel's message shows under that curve. The other cu
 
 ![An error message under the Lissajous curve, which has a missing bracket](screenshots/error.png)
 
+The View looks straight down on the XY plane, with no perspective. Each curve becomes a kernel profile:
+
+```js
+const [profile] = Profile.equation(x, y, { t: [t0, t1], params });
+const item = view.showProfiles(profile, colour);
+```
+
+## The 3D page
+
+![A helix, a trefoil knot and a Viviani curve, with a clicked point on the helix](screenshots/3d.png)
+
+The same sidebar, with a third formula, `z`. The starters are a helix, a trefoil knot and Viviani's curve, with the parameters `r`, `h` and `a`.
+
+- Drag to orbit, right-drag or Shift-drag to pan, and use the wheel to zoom. "Frame" brings every curve back into view.
+- Click a curve. The line under the sidebar names it (curve 1 is the top one), its `t` there and the point, for example `curve 1, t = 9.425, (-3.000, 0.000, 3.000)`.
+- A wrong formula shows its message under that curve, which draws nothing.
+
+Each curve becomes a kernel NURBS curve, and a click asks the View what is under the pointer:
+
+```js
+const curve = NurbsCurve.fromEquation(x, y, z, { t: [t0, t1], params });
+const item = view.showNurbs(curve, colour);
+
+const hit = await view.pick(x, y);   // device pixels from the canvas's top left
+// hit.item is item.id, hit.t the curve's parameter there, hit.point the point
+```
+
+## The minimal page
+
+![One helix in the View](screenshots/minimal.png)
+
+About thirty lines: the import map, a canvas, and four calls.
+
+```js
+await load({ backend: "wasm", wasm });
+const view = await View.create(document.getElementById("view"));
+const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
+view.showNurbs(curve);
+view.frame();
+```
+
 ## Formulas
 
-- A curve is `x(t)` and `y(t)`. The value `t` runs from "t from" to "t to".
+- A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to".
 - Angles are in radians, so one turn is `t` from 0 to `2*pi`.
 - A fixed angle can be written in degrees: `cos(30 deg)` or `cos(deg(30))`. `t` itself is a plain number, so add radians to it: `cos(t + pi/6)`.
 - "t from" and "t to" take a formula without parameters: `15`, `-pi`, `pi/2`, `6*pi*2`, `360 deg`.
@@ -52,24 +103,13 @@ If a formula is wrong, the kernel's message shows under that curve. The other cu
 
 ## How it works
 
-`main.js` has four parts. Each is marked by a comment.
+The 2D and 3D pages' scripts are in parts, each marked by a comment.
 
-1. Load the kernel and make the View. The View looks straight down on the XY plane, with no perspective.
+1. Load the kernel and make the View.
 2. The state: a `parameters` array and a `curves` array.
-3. Drawing: each curve becomes a kernel profile, and the View shows it. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
-4. The sidebar, built from the state.
-
-Three calls do the work:
-
-```js
-// 1. Load the kernel (WebAssembly), then make the View on a canvas.
-await load({ backend: "wasm", wasm });
-const view = await View.create(canvas);
-
-// 3. Fit a curve to the formulas, and show it in a colour.
-const [profile] = Profile.equation(x, y, { t: [t0, t1], params });
-const item = view.showProfiles(profile, colour);
-```
+3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
+4. On the 3D page, clicking: a press and release in the same place asks the View for a pick.
+5. The sidebar, built from the state.
 
 ## Packages
 

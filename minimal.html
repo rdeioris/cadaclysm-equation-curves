@@ -29,7 +29,7 @@
 
   // A helix: x(t), y(t) and z(t), with t in radians, two turns.
   const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
-  view.showNurbs(curve);
+  view.showNurbs(curve, "#d1495b");
   view.frame();
   </script>
 </body>
