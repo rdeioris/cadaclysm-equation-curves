@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Equation curves as SVG</title>
+  <style>
+  * { box-sizing: border-box; }
+  body { margin: 0; display: flex; height: 100vh; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+  aside { width: 380px; padding: 16px; overflow-y: auto; background: #f6f6f4; border-right: 1px solid #ddd; }
+  main { flex: 1; }
+  main { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #e9e9e6; min-width: 0; }
+  #drawing { flex: 1; min-height: 0; }
+  #drawing svg { display: block; width: 100%; height: 100%; border: 1px solid #ccc; }
+  #source { max-height: 40%; margin: 0; padding: 8px; overflow: auto; background: #fff; border: 1px solid #ccc; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .hint { color: #666; margin: 0; }
+  .pages { margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .curve { padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .curve .row label { width: 18px; color: #666; }
+  input { font: inherit; padding: 3px 5px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  input[type="text"] { flex: 1; font-family: ui-monospace, monospace; }
+  input[type="number"] { width: 70px; }
+  input[type="color"] { width: 32px; height: 26px; padding: 1px; }
+  button { font: inherit; padding: 3px 10px; }
+  .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
+  .error:empty { display: none; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: auto; }
+    aside { width: auto; border-right: 0; }
+    main { height: 70vh; }
+  }
+  </style>
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Equation curves as SVG</h1>
+    <p class="pages"><a href="minimal-2d.html">Minimal 2D</a> · <a href="2d.html">2D</a> · SVG 2D · <a href="audio-1d.html">Audio 1D</a> · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a></p>
+    <p class="hint">Each curve is <code>x(t)</code> and <code>y(t)</code>. Angles are in radians: one turn is <code>2*pi</code>. The kernel writes the drawing as SVG: no View, no canvas.</p>
+    <p><button id="download">Download SVG</button> <button id="toggle-source">Show source</button> <span id="status">Loading the kernel…</span></p>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Curves</h2>
+    <div id="curves"></div>
+    <button id="add-curve">Add curve</button>
+  </aside>
+  <main>
+    <div id="drawing"></div>
+    <pre id="source" hidden></pre>
+  </main>
+  <script type="module">
+  // Equation curves as SVG: curves defined by formulas x(t) and y(t), fitted
+  // by the cadaclysm kernel in the browser and written by it as one SVG drawing.
+  //
+  // The script has four parts:
+  //   1. Load the kernel.
+  //   2. The state: the parameters and the curves.
+  //   3. Drawing: each curve becomes a kernel profile; the kernel writes them all as SVG.
+  //   4. The sidebar: one row per parameter and per curve.
+
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, Profile, Units, writeSvgText } from "cadaclysm/cadaclysm_blacksmith.js";
+
+  // ---- 1. The kernel --------------------------------------------------------
+
+  // No license is needed: the kernel runs in full without one.
+  await load({ backend: "wasm", wasm });
+
+  // ---- 2. The state ---------------------------------------------------------
+
+  // Names the formulas can use, and their values.
+  const parameters = [
+    { name: "r", value: 10 },
+    { name: "a", value: 3 },
+    { name: "b", value: 2 },
+    { name: "n", value: 5 },
+  ];
+
+  // Each curve: the formulas x(t) and y(t), the range of t, and a colour.
+  // Angles are in radians, so one turn is t from 0 to 2*pi. The range is text:
+  // the kernel reads it as an expression, like the formulas.
+  const curves = [
+    // A rose with n petals (2n when n is even).
+    { x: "r*cos(n*t)*cos(t)", y: "r*cos(n*t)*sin(t)", t0: "0", t1: "2*pi", colour: "#d1495b" },
+    // A Lissajous figure.
+    { x: "r*sin(a*t + pi/2)", y: "r*sin(b*t)", t0: "0", t1: "2*pi", colour: "#00798c" },
+    // An Archimedean spiral: three turns, the radius growing with t.
+    { x: "2*t/pi*cos(t)", y: "2*t/pi*sin(t)", t0: "0", t1: "6*pi", colour: "#edae49" },
+    // A graph y = f(x): just let x be t.
+    { x: "t", y: "2*sin(pi*t/5)", t0: "-15", t1: "15", colour: "#30638e" },
+  ];
+
+  // ---- 3. Drawing -----------------------------------------------------------
+
+  let svg = "";        // the SVG text of the current drawing
+  const drawing = document.getElementById("drawing");
+  const source = document.getElementById("source");
+  const status = document.getElementById("status");
+
+  function draw() {
+    const profiles = [];
+
+    // The parameters as { name: value }, skipping half-typed rows.
+    const params = {};
+    for (const p of parameters) {
+      if (p.name.trim() !== "" && Number.isFinite(p.value)) params[p.name.trim()] = p.value;
+    }
+
+    curves.forEach((curve, index) => {
+      try {
+        // The ends of the range, such as "0", "2*pi" or "360 deg", as radians.
+        const t0 = Units.evaluate(curve.t0, "rad");
+        const t1 = Units.evaluate(curve.t1, "rad");
+        // The kernel fits a curve to the formulas; the second value it returns
+        // (the fit's largest deviation) is not needed here.
+        // `coloured` gives the profile the colour it is written in.
+        const [profile] = Profile.equation(curve.x, curve.y, { t: [t0, t1], params });
+        profiles.push(profile.coloured(curve.colour));
+        showError(index, "");
+      } catch (error) {
+        showError(index, error.message);
+      }
+    });
+
+    // One SVG for every curve, a group each in its own colour, seen from above
+    // (a profile lies in the XY plane), on a white page shaped like the drawing area.
+    const { width, height } = drawing.getBoundingClientRect();
+    try {
+      svg = profiles.length === 0 ? "" : writeSvgText(profiles, {
+        view: "top",
+        width: 1000,
+        height: Math.round(1000 * (height > 0 && width > 0 ? height / width : 0.75)),
+        background: "#ffffff",
+        strokeWidth: 1.5,
+      });
+      status.textContent = "";
+    } catch (error) {
+      svg = "";
+      status.textContent = error.message;
+    }
+    // The text is the drawing: put it in the page as it is, and show it as source.
+    drawing.innerHTML = svg;
+    source.textContent = svg;
+  }
+
+  // Redraw a moment after the last keystroke, not on every one.
+  let timer = 0;
+  function redrawSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(draw, 150);
+  }
+
+  // Each curve's error message goes under its row, empty when the curve draws.
+  function showError(index, message) {
+    const row = document.querySelectorAll("#curves .curve")[index];
+    if (row) row.querySelector(".error").textContent = message;
+  }
+
+  // Download: the same text, saved as a file.
+  document.getElementById("download").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const link = Object.assign(document.createElement("a"), { href: url, download: "equation-curves.svg" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  // Show source: the SVG text under the drawing.
+  document.getElementById("toggle-source").addEventListener("click", (e) => {
+    source.hidden = !source.hidden;
+    e.target.textContent = source.hidden ? "Show source" : "Hide source";
+  });
+
+  // The kernel is loaded: clear the loading text.
+  status.textContent = "";
+
+  // ---- 4. The sidebar -------------------------------------------------------
+
+  // A text or number box that writes back into the state and redraws.
+  function field(value, label, onInput, type = "text") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.placeholder = input.ariaLabel = label;
+    input.addEventListener("input", () => {
+      // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+      const number = input.value === "" ? NaN : Number(input.value);
+      onInput(type === "number" ? number : input.value);
+      redrawSoon();
+    });
+    return input;
+  }
+
+  function removeButton(onClick) {
+    const button = document.createElement("button");
+    button.textContent = "×";
+    button.title = "Remove";
+    button.addEventListener("click", () => { onClick(); renderSidebar(); draw(); });
+    return button;
+  }
+
+  function labelled(text, ...inputs) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = text;
+    row.append(label, ...inputs);
+    return row;
+  }
+
+  function parameterRow(p) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(
+      field(p.name, "name", (v) => { p.name = v; }),
+      field(p.value, "value", (v) => { p.value = v; }, "number"),
+      removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
+    );
+    return row;
+  }
+
+  function curveRow(c) {
+    const box = document.createElement("div");
+    box.className = "curve";
+    const error = document.createElement("p");
+    error.className = "error";
+    box.append(
+      labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
+      labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
+      labelled("t",
+        field(c.t0, "t from", (v) => { c.t0 = v; }),
+        field(c.t1, "t to", (v) => { c.t1 = v; }),
+        field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
+        removeButton(() => curves.splice(curves.indexOf(c), 1)),
+      ),
+      error,
+    );
+    return box;
+  }
+
+  function renderSidebar() {
+    document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+    document.getElementById("curves").replaceChildren(...curves.map(curveRow));
+  }
+
+  document.getElementById("add-parameter").addEventListener("click", () => {
+    parameters.push({ name: "k", value: 1 });
+    renderSidebar();
+    draw();
+  });
+
+  document.getElementById("add-curve").addEventListener("click", () => {
+    curves.push({ x: "r*cos(t)", y: "r*sin(t)", t0: "0", t1: "2*pi", colour: "#6a4c93" });
+    renderSidebar();
+    draw();
+  });
+
+  renderSidebar();
+  draw();
+  </script>
+</body>
+</html>

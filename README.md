@@ -6,6 +6,7 @@ Start with Minimal 2D: one curve in the plane in about thirty lines, to copy int
 
 - `minimal-2d.html`: the smallest page that draws one curve in the plane, as a kernel profile. Start here.
 - `2d.html`: curves in the plane, `x(t)` and `y(t)`, as profiles.
+- `svg-2d.html`: the 2D curves written as one SVG drawing by the kernel, with no View: download it or read its source.
 - `audio-1d.html`: graphs `y(x)`, as profiles, each one playable as a sound.
 - `minimal-3d.html`: the smallest page that draws one curve in space, as a NURBS curve.
 - `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`, as NURBS curves. Click a curve to read its `t` and its point.
@@ -17,6 +18,7 @@ Open the live pages:
 - All the examples: https://rdeioris.github.io/cadaclysm-equation-curves/
 - Minimal 2D: https://rdeioris.github.io/cadaclysm-equation-curves/minimal-2d.html
 - 2D: https://rdeioris.github.io/cadaclysm-equation-curves/2d.html
+- SVG 2D: https://rdeioris.github.io/cadaclysm-equation-curves/svg-2d.html
 - Audio 1D: https://rdeioris.github.io/cadaclysm-equation-curves/audio-1d.html
 - Minimal 3D: https://rdeioris.github.io/cadaclysm-equation-curves/minimal-3d.html
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
@@ -31,7 +33,7 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/minimal-2d.html, http://localhost:8000/2d.html, http://localhost:8000/audio-1d.html, http://localhost:8000/minimal-3d.html, http://localhost:8000/3d.html.
+Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/minimal-2d.html, http://localhost:8000/2d.html, http://localhost:8000/svg-2d.html, http://localhost:8000/audio-1d.html, http://localhost:8000/minimal-3d.html, http://localhost:8000/3d.html.
 
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
 
@@ -75,6 +77,20 @@ The View looks straight down on the XY plane, with no perspective. Each curve be
 ```js
 const [profile] = Profile.equation(x, y, { t: [t0, t1], params });
 const item = view.showProfiles(profile, colour);
+```
+
+## SVG 2D
+
+![The 2D curves as an SVG drawing, written by the kernel](screenshots/svg-2d.png)
+
+The 2D page's sidebar and curves, with no View and no canvas: the kernel writes every curve as one SVG drawing, a group per curve in its colour, and the page puts that text in place as it is. "Download SVG" saves the same text as `equation-curves.svg`; "Show source" shows it. An edit writes the drawing again; a curve whose formula fails is left out, its message under its row.
+
+```js
+const [profile] = Profile.equation(x, y, { t: [t0, t1], params });
+profiles.push(profile.coloured(colour));
+
+const svg = writeSvgText(profiles, { view: "top", background: "#ffffff" });
+drawing.innerHTML = svg;
 ```
 
 ## Audio 1D
