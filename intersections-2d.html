@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Curve intersections</title>
+  <style>
+  * { box-sizing: border-box; }
+  body { margin: 0; display: flex; height: 100vh; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+  aside { width: 380px; padding: 16px; overflow-y: auto; background: #f6f6f4; border-right: 1px solid #ddd; }
+  main { flex: 1; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .hint { color: #666; margin: 0; }
+  .pages { margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .curve { padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .curve .row label { width: 18px; color: #666; }
+  input { font: inherit; padding: 3px 5px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  input[type="text"] { flex: 1; font-family: ui-monospace, monospace; }
+  input[type="number"] { width: 70px; }
+  input[type="color"] { width: 32px; height: 26px; padding: 1px; }
+  input[type="range"] { flex: 1; }
+  button { font: inherit; padding: 3px 10px; }
+  .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
+  .error:empty { display: none; }
+  #status { display: block; margin-top: 6px; font-family: ui-monospace, monospace; font-size: 12px; }
+  #hits { max-height: 230px; overflow-y: auto; background: #fff; border: 1px solid #ddd; border-radius: 6px; font-family: ui-monospace, monospace; font-size: 12px; }
+  #hits:empty { display: none; }
+  .hit { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-bottom: 1px solid #eee; }
+  .hit:last-child { border-bottom: 0; }
+  .pair { white-space: nowrap; width: 58px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+  .kind { width: 64px; font-weight: 600; }
+  .kind.crossing { color: #d62828; }
+  .kind.touch { color: #e07000; }
+  .kind.overlap { color: #a07c00; }
+  .where { color: #444; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: auto; }
+    aside { width: auto; border-right: 0; }
+    main { height: 70vh; }
+  }
+  </style>
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Curve intersections</h1>
+    <p class="pages"><a href="minimal-2d.html">Minimal 2D</a> · <a href="2d.html">2D</a> · <a href="svg-2d.html">SVG 2D</a> · <a href="audio-1d.html">Audio 1D</a> · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a> · <a href="animated-2d.html">Animated 2D</a> · <a href="morph-3d.html">Morph 3D</a> · Intersections 2D · <a href="collisions-3d.html">Collisions 3D</a></p>
+    <p class="hint">Each curve is <code>x(t)</code> and <code>y(t)</code>. The kernel finds where every two curves meet: <b style="color:#d62828">crossings</b>, <b style="color:#e07000">touches</b> and <b style="color:#a07c00">overlaps</b>. Drag the <code>phase</code> slider and watch them move.</p>
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Hits</h2>
+    <div id="hits"></div>
+
+    <h2>Curves</h2>
+    <div id="curves"></div>
+    <button id="add-curve">Add curve</button>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+  </main>
+  <script type="module">
+  // Curve intersections: curves defined by formulas x(t) and y(t), and the
+  // places where every two of them meet, found by the cadaclysm kernel.
+  //
+  // The script has five parts:
+  //   1. Load the kernel and make the View.
+  //   2. The state: the parameters and the curves.
+  //   3. Fitting: each curve becomes a kernel NURBS curve in the plane z = 0.
+  //   4. The hits: every pair of curves, crossings, touches and overlaps.
+  //   5. The sidebar: one row per parameter and per curve, and the hit list.
+
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, NurbsCurve, Units } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  // ---- 1. The kernel and the View ------------------------------------------
+
+  // No license is needed: the kernel and the View run in full without one.
+  await load({ backend: "wasm", wasm });
+
+  const view = await View.create(document.getElementById("view"));
+  view.standard("top");       // look straight down on the XY plane
+  view.setOrthographic(true); // no perspective: a flat drawing
+
+  // The colours of the hits, on the View's dark background.
+  const CROSSING = "#ff3b30", TOUCH = "#ff9f1c", OVERLAP = "#ffd60a";
+
+  // How close two curves must come to count as meeting. Each curve is a fit to
+  // its formulas, good to about 1e-4, so a tangent line can miss a fitted circle
+  // by that much: the tolerance must be larger than the fit's error.
+  const TOLERANCE = 1e-3;
+
+  // ---- 2. The state ---------------------------------------------------------
+
+  // Names the formulas can use, and their values. A parameter with a min and a
+  // max gets a slider.
+  const parameters = [
+    { name: "phase", value: 0.5, min: 0, max: 2 * Math.PI },
+    { name: "r", value: 4 },
+  ];
+
+  // Each curve: the formulas x(t) and y(t), the range of t, and a colour.
+  const curves = [
+    // A circle of radius r.
+    { x: "r*cos(t)", y: "r*sin(t)", t0: "0", t1: "2*pi", colour: "#5aa9e6" },
+    // A Lissajous figure: it crosses the circle many times, and the phase moves it.
+    { x: "5*sin(3*t + phase)", y: "4*sin(2*t)", t0: "0", t1: "2*pi", colour: "#2ec4b6" },
+    // A line along the top of the circle: it touches the circle, and the
+    // Lissajous figure's tops.
+    { x: "t", y: "r", t0: "-6", t1: "6", colour: "#b388eb" },
+  ];
+
+  // ---- 3. Fitting -----------------------------------------------------------
+
+  // curve -> { key, nurbs, item, colour }: a curve is fitted again only when its
+  // formulas, its range or a parameter it uses change, so dragging the phase
+  // refits the Lissajous figure alone.
+  const fitted = new Map();
+
+  function currentParameters() {
+    // The parameters as { name: value }, skipping half-typed rows.
+    const params = {};
+    for (const p of parameters) {
+      if (p.name.trim() !== "" && Number.isFinite(p.value)) params[p.name.trim()] = p.value;
+    }
+    return params;
+  }
+
+  // Fit one curve, or keep its last fit. Returns the fit, or null on an error.
+  function fit(curve, index, params) {
+    const old = fitted.get(curve);
+    try {
+      // The ends of the range, such as "0", "2*pi" or "360 deg", as radians.
+      const t = [Units.evaluate(curve.t0, "rad"), Units.evaluate(curve.t1, "rad")];
+      // The parameters this curve's formulas use: only they make it refit.
+      const text = curve.x + " " + curve.y;
+      const used = Object.entries(params).filter(([name]) => new RegExp(`\\b${name.replace(/\W/g, "\\$&")}\\b`).test(text));
+      const key = JSON.stringify([curve.x, curve.y, t, used]);
+      showError(index, "");
+      if (old && old.key === key) {
+        if (old.colour !== curve.colour) {
+          old.item.remove();
+          old.item = view.showNurbs(old.nurbs, curve.colour);
+          old.colour = curve.colour;
+        }
+        return old;
+      }
+      // The kernel fits a NURBS curve to the formulas, in the plane z = 0.
+      const nurbs = NurbsCurve.fromEquation(curve.x, curve.y, "0", { t, params });
+      forget(curve);
+      const fresh = { key, nurbs, item: view.showNurbs(nurbs, curve.colour), colour: curve.colour };
+      fitted.set(curve, fresh);
+      return fresh;
+    } catch (error) {
+      forget(curve);
+      showError(index, error.message);
+      return null;
+    }
+  }
+
+  // Take a curve's item away and free its kernel curve.
+  function forget(curve) {
+    const old = fitted.get(curve);
+    if (!old) return;
+    old.item.remove();
+    old.nurbs.close();
+    fitted.delete(curve);
+  }
+
+  // ---- 4. The hits ----------------------------------------------------------
+
+  let hitItems = [];          // the View's items for the dots and overlaps
+  let pairHits = new Map();   // "keyA | keyB" -> that pair's hits, reused while both stay fitted
+  let framed = false;
+
+  // Where two fitted curves meet, as plain objects in order along curve a.
+  function meet(a, b) {
+    // The kernel is much faster with the curve of more control points asking,
+    // so ask that way round and swap the answer back.
+    const swap = b.nurbs.controlPoints.length > a.nurbs.controlPoints.length;
+    const hits = swap ? b.nurbs.curveHits(a.nurbs, TOLERANCE) : a.nurbs.curveHits(b.nurbs, TOLERANCE);
+    const plain = hits.map((h) => ({
+      kind: h.overlap ? "overlap" : h.touch ? "touch" : "crossing",
+      a: swap ? [h.b0, h.b1] : [h.a0, h.a1],
+      b: swap ? [h.a0, h.a1] : [h.b0, h.b1],
+      point: [...(swap ? h.pointB0 : h.pointA0)],
+      end: [...(swap ? h.pointB1 : h.pointA1)],
+    }));
+    // A very shallow crossing can come back as an overlap only a tolerance or
+    // two long. Shorter than ten tolerances, show it as a crossing at its middle.
+    for (const h of plain) {
+      if (h.kind === "overlap" && Math.hypot(...h.end.map((v, k) => v - h.point[k])) < 10 * TOLERANCE) {
+        const middle = (pair) => [(pair[0] + pair[1]) / 2, (pair[0] + pair[1]) / 2];
+        h.kind = "crossing";
+        h.a = middle(h.a);
+        h.b = middle(h.b);
+        h.point = h.point.map((v, k) => (v + h.end[k]) / 2);
+      }
+    }
+    return plain.sort((p, q) => p.a[0] - q.a[0]);
+  }
+
+  function compute() {
+    const params = currentParameters();
+    const fits = curves.map((curve, index) => fit(curve, index, params));
+
+    // Every pair once, i < j; a pair whose curves are unchanged keeps its hits.
+    const found = [];
+    const nextPairs = new Map();
+    let failed = "";
+    for (let i = 0; i < curves.length; i++) {
+      for (let j = i + 1; j < curves.length; j++) {
+        const a = fits[i], b = fits[j];
+        if (!a || !b) continue; // a curve that does not fit has no hits
+        const key = a.key + " | " + b.key;
+        try {
+          const hits = pairHits.get(key) ?? meet(a, b);
+          nextPairs.set(key, hits);
+          for (const hit of hits) found.push({ i, j, ...hit });
+        } catch (error) {
+          failed = `curves ${i + 1} and ${j + 1}: ${error.message}`;
+        }
+      }
+    }
+    pairHits = nextPairs;
+
+    drawHits(found, fits);
+    listHits(found);
+    const count = (kind, plural) => {
+      const n = found.filter((h) => h.kind === kind).length;
+      return `${n} ${n === 1 ? kind : plural}`;
+    };
+    status.textContent = failed || `${found.length} hit${found.length === 1 ? "" : "s"}: ${count("crossing", "crossings")}, ${count("touch", "touches")}, ${count("overlap", "overlaps")}`;
+
+    if (!framed && fits.some(Boolean)) {
+      view.frame();
+      framed = true;
+    }
+  }
+
+  function drawHits(found, fits) {
+    for (const item of hitItems) item.remove();
+    hitItems = [];
+    const dots = (hits, colour, size) => {
+      if (hits.length === 0) return;
+      const item = view.showPoints(hits.map((h) => h.point), colour, size);
+      item.setOnTop(true); // over the curves
+      hitItems.push(item);
+    };
+    // An overlap: the shared stretch of curve a, cut out with trim and drawn
+    // over the curves, thickened with close dots (the View's lines are one
+    // width). A closed curve's stretch may run past its seam: two pieces then.
+    for (const hit of found.filter((h) => h.kind === "overlap")) {
+      const nurbs = fits[hit.i].nurbs;
+      const [lo, hi] = nurbs.domain;
+      const [t0, t1] = hit.a;
+      const ranges = t0 <= t1 ? [[t0, t1]] : [[t0, hi], [lo, t1]];
+      for (const [s0, s1] of ranges) {
+        if (s1 - s0 < 1e-9) continue;
+        const piece = nurbs.trim(s0, s1);
+        hitItems.push(view.showNurbs(piece, OVERLAP));
+        const samples = Array.from({ length: 301 }, (_, k) => piece.point(s0 + (s1 - s0) * k / 300));
+        piece.close();
+        const thick = view.showPoints(samples, OVERLAP, 5);
+        thick.setOnTop(true);
+        hitItems.push(thick);
+      }
+    }
+    // The dots last, over the overlaps.
+    dots(found.filter((h) => h.kind === "crossing"), CROSSING, 10);
+    dots(found.filter((h) => h.kind === "touch"), TOUCH, 12);
+  }
+
+  // Recompute while a slider moves, but no more often than the last compute
+  // took, so a slow compute drops slider steps instead of queueing them.
+  let busyUntil = 0;
+  let pending = 0;
+  function computeThrottled() {
+    clearTimeout(pending);
+    const wait = busyUntil - performance.now();
+    pending = setTimeout(() => {
+      const start = performance.now();
+      compute();
+      busyUntil = performance.now() + (performance.now() - start);
+    }, Math.max(0, wait));
+  }
+
+  // After typing, recompute a moment after the last keystroke.
+  let timer = 0;
+  function computeSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(compute, 150);
+  }
+
+  // Each curve's error message goes under its row, empty when the curve fits.
+  function showError(index, message) {
+    const row = document.querySelectorAll("#curves .curve")[index];
+    const error = row?.querySelector(".error");
+    if (error && error.textContent !== message) error.textContent = message;
+  }
+
+  const status = document.getElementById("status");
+  document.getElementById("frame").addEventListener("click", () => view.frame());
+
+  // ---- 5. The sidebar -------------------------------------------------------
+
+  // The hit list: the pair (by number and colour), the kind, t on each curve
+  // and the point.
+  function listHits(found) {
+    const f = (v) => v.toFixed(3);
+    const swatch = (i) => `<span class="swatch" style="background:${curves[i].colour}"></span>${i + 1}`;
+    const range = ([t0, t1], kind) => kind === "overlap" ? `${f(t0)}..${f(t1)}` : f(t0);
+    document.getElementById("hits").innerHTML = found.map((h) => `
+      <div class="hit">
+        <span class="pair">${swatch(h.i)} ${swatch(h.j)}</span>
+        <span class="kind ${h.kind}">${h.kind}</span>
+        <span class="where">t ${range(h.a, h.kind)} / ${range(h.b, h.kind)}<br>(${f(h.point[0])}, ${f(h.point[1])})${h.kind === "overlap" ? ` to (${f(h.end[0])}, ${f(h.end[1])})` : ""}</span>
+      </div>`).join("");
+  }
+
+  // A text or number box that writes back into the state and recomputes.
+  function field(value, label, onInput, type = "text") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.placeholder = input.ariaLabel = label;
+    input.addEventListener("input", () => {
+      // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+      const number = input.value === "" ? NaN : Number(input.value);
+      onInput(type === "number" ? number : input.value);
+      computeSoon();
+    });
+    return input;
+  }
+
+  function removeButton(onClick) {
+    const button = document.createElement("button");
+    button.textContent = "×";
+    button.title = "Remove";
+    button.addEventListener("click", () => { onClick(); renderSidebar(); compute(); });
+    return button;
+  }
+
+  function labelled(text, ...inputs) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = text;
+    row.append(label, ...inputs);
+    return row;
+  }
+
+  function parameterRow(p) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const value = field(p.value, "value", (v) => { p.value = v; }, "number");
+    value.step = "any";
+    row.append(field(p.name, "name", (v) => { p.name = v; }), value);
+    if (p.min != null) {
+      // A slider: it recomputes as it moves, throttled.
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = p.min;
+      slider.max = p.max;
+      slider.step = "any";
+      slider.value = p.value;
+      slider.ariaLabel = p.name + " slider";
+      slider.addEventListener("input", () => {
+        p.value = Number(slider.value);
+        value.value = p.value.toFixed(3);
+        computeThrottled();
+      });
+      value.addEventListener("input", () => { slider.value = value.value; });
+      row.append(slider);
+    }
+    row.append(removeButton(() => parameters.splice(parameters.indexOf(p), 1)));
+    return row;
+  }
+
+  function curveRow(c) {
+    const box = document.createElement("div");
+    box.className = "curve";
+    const error = document.createElement("p");
+    error.className = "error";
+    box.append(
+      labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
+      labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
+      labelled("t",
+        field(c.t0, "t from", (v) => { c.t0 = v; }),
+        field(c.t1, "t to", (v) => { c.t1 = v; }),
+        field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
+        removeButton(() => {
+          forget(c);
+          curves.splice(curves.indexOf(c), 1);
+        }),
+      ),
+      error,
+    );
+    return box;
+  }
+
+  function renderSidebar() {
+    document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+    document.getElementById("curves").replaceChildren(...curves.map(curveRow));
+  }
+
+  document.getElementById("add-parameter").addEventListener("click", () => {
+    parameters.push({ name: "k", value: 1 });
+    renderSidebar();
+    compute();
+  });
+
+  document.getElementById("add-curve").addEventListener("click", () => {
+    curves.push({ x: "t", y: "2*sin(t)", t0: "-6", t1: "6", colour: "#f15bb5" });
+    renderSidebar();
+    compute();
+  });
+
+  renderSidebar();
+  compute();
+  </script>
+</body>
+</html>
