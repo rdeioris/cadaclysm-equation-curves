@@ -2,9 +2,9 @@
 
 Type a formula and see the curve. The curves are fitted and drawn by the cadaclysm kernel and View, running in your browser.
 
-There are three examples, each one self-contained HTML file:
+There are three examples, each one self-contained HTML file, and a landing page (`index.html`) that links to them:
 
-- `index.html`: curves in the plane, `x(t)` and `y(t)`.
+- `2d.html`: curves in the plane, `x(t)` and `y(t)`.
 - `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`. Click a curve to read its `t` and its point.
 - `minimal.html`: the smallest page that draws one curve, a starting point to copy.
 
@@ -12,7 +12,8 @@ There are three examples, each one self-contained HTML file:
 
 Open the live pages:
 
-- 2D: https://rdeioris.github.io/cadaclysm-equation-curves/
+- All the examples: https://rdeioris.github.io/cadaclysm-equation-curves/
+- 2D: https://rdeioris.github.io/cadaclysm-equation-curves/2d.html
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
 - Minimal: https://rdeioris.github.io/cadaclysm-equation-curves/minimal.html
 
@@ -26,7 +27,7 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000 (the 2D page), http://localhost:8000/3d.html or http://localhost:8000/minimal.html.
+Then open http://localhost:8000 for the landing page, or a page directly: http://localhost:8000/2d.html, http://localhost:8000/3d.html, http://localhost:8000/minimal.html.
 
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
 
