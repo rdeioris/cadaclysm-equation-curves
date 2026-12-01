@@ -39,7 +39,7 @@ python -m http.server 8000
 
 There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
 
-The old addresses `minimal.html` and `1d.html` redirect to `minimal-3d.html` and `audio-1d.html`.
+The old address `1d.html` redirects to `audio-1d.html`.
 
 ## Minimal 2D
 
