@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Curve anatomy</title>
+  <style>
+  * { box-sizing: border-box; }
+  body { margin: 0; display: flex; height: 100vh; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+  aside { width: 380px; padding: 16px; overflow-y: auto; background: #f6f6f4; border-right: 1px solid #ddd; }
+  main { flex: 1; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .hint { color: #666; margin: 0; }
+  .pages { margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .curve { padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .curve .row label { width: 18px; color: #666; }
+  input, select { font: inherit; padding: 3px 5px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  input[type="text"] { flex: 1; font-family: ui-monospace, monospace; }
+  input[type="number"] { width: 70px; }
+  input[type="color"] { width: 32px; height: 26px; padding: 1px; }
+  input[type="range"] { flex: 1; }
+  button { font: inherit; padding: 3px 10px; }
+  .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
+  .error:empty { display: none; }
+  .clock { margin-top: 12px; }
+  .clock label { width: 92px; color: #444; }
+  .clock select { flex: 1; }
+  #play { width: 64px; }
+  #u-text, #speed-text, #comb-text { font-family: ui-monospace, monospace; font-size: 12px; min-width: 48px; text-align: right; }
+  #status { display: block; margin-top: 6px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .readout { margin-top: 12px; padding: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .readout table { border-collapse: collapse; width: 100%; }
+  .readout th { text-align: left; font-weight: normal; color: #444; padding: 1px 8px 1px 0; white-space: nowrap; }
+  .readout td { font-family: ui-monospace, monospace; font-size: 12px; text-align: right; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  #inflections { font-family: ui-monospace, monospace; font-size: 12px; margin: 4px 0 0; padding-left: 18px; }
+  #inflections.none { list-style: none; padding-left: 0; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: auto; }
+    aside { width: auto; border-right: 0; }
+    main { height: 70vh; }
+  }
+  </style>
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Curve anatomy</h1>
+    <p class="pages"><a href="minimal-2d.html">Minimal 2D</a> · <a href="2d.html">2D</a> · <a href="svg-2d.html">SVG 2D</a> · <a href="audio-1d.html">Audio 1D</a> · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a> · <a href="animated-2d.html">Animated 2D</a> · <a href="morph-3d.html">Morph 3D</a> · <a href="intersections-2d.html">Intersections 2D</a> · <a href="collisions-3d.html">Collisions 3D</a> · Anatomy 3D</p>
+    <p class="hint">A dot runs along one curve in space. At the dot, the kernel gives the curve's frame: the <span class="key" style="background:#ff3b30"></span>tangent, the <span class="key" style="background:#2dc653"></span>normal toward the bend and the <span class="key" style="background:#3a86ff"></span>binormal, and the <span class="key" style="background:#ffd60a"></span>circle that hugs the curve there. Drag to orbit, click the curve to move the dot.</p>
+
+    <div class="clock">
+      <div class="row">
+        <button id="play">Pause</button>
+        <input id="u" type="range" min="0" max="1" step="any" value="0" aria-label="u">
+        <span id="u-text">u = 0.000</span>
+      </div>
+      <div class="row">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="0.1" max="3" step="0.1" value="1">
+        <span id="speed-text">1.0x</span>
+      </div>
+      <div class="row">
+        <label for="starter">Start</label>
+        <select id="starter">
+          <option value="0">a (2,3) torus knot</option>
+          <option value="1">a helix</option>
+          <option value="2">Viviani's curve</option>
+          <option value="3">an S-curve in the plane</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="readout">
+      <table>
+        <tr><th>t</th><td id="r-t"></td></tr>
+        <tr><th>point</th><td id="r-point"></td></tr>
+        <tr><th>speed |r′|</th><td id="r-speed"></td></tr>
+        <tr><th>curvature κ</th><td id="r-kappa"></td></tr>
+        <tr><th>radius 1/κ</th><td id="r-radius"></td></tr>
+        <tr><th>torsion τ</th><td id="r-tau"></td></tr>
+        <tr><th>arc length from the start</th><td id="r-length"></td></tr>
+      </table>
+    </div>
+
+    <div class="clock">
+      <div class="row">
+        <label><input id="comb" type="checkbox" checked> Comb</label>
+        <input id="comb-scale" type="range" min="0.02" max="0.5" step="0.02" value="0.12" aria-label="comb scale">
+        <span id="comb-text">0.12</span>
+      </div>
+      <div class="row">
+        <label style="width:auto"><input id="show-inflections" type="checkbox" checked> <span class="key" style="background:#ff9f1c"></span>Inflections</label>
+      </div>
+      <ol id="inflections"></ol>
+    </div>
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Curve</h2>
+    <div id="curves"></div>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+  </main>
+  <script type="module">
+  // Curve anatomy: one curve in space, x(t), y(t) and z(t), and a dot that runs
+  // along it. At the dot the cadaclysm kernel gives the curve's frame, its
+  // curvature and its osculating circle; over the whole curve, its curvature
+  // comb and its inflections.
+  //
+  // The script has five parts:
+  //   1. Load the kernel and make the View.
+  //   2. The state: the parameters, the curve and the starters.
+  //   3. The curve: fit it, and draw what belongs to the whole curve.
+  //   4. The dot: what is drawn and read at u, the playback loop and clicking.
+  //   5. The sidebar: one row per parameter, and the curve.
+
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, NurbsCurve, Units } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  // ---- 1. The kernel and the View ------------------------------------------
+
+  // No license is needed: the kernel and the View run in full without one.
+  await load({ backend: "wasm", wasm });
+
+  const canvas = document.getElementById("view");
+  const view = await View.create(canvas); // drag to orbit, the wheel to zoom
+  view.standard("iso");        // look from a corner, down at the XY plane
+  view.setOrthographic(false); // with perspective
+  view.setLayer("grid", true); // the ground grid
+
+  // ---- 2. The state ---------------------------------------------------------
+
+  // The starters: each one's parameters and curve. The S-curve bends one way,
+  // then the other: it turns over at t = 0, ±pi and ±2*pi, five inflections.
+  const starters = [
+    { parameters: [{ name: "a", value: 2 }, { name: "b", value: 1 }],
+      curve: { x: "(a + b*cos(3*t))*cos(2*t)", y: "(a + b*cos(3*t))*sin(2*t)", z: "b*sin(3*t)", t0: "0", t1: "2*pi", colour: "#e9ecef" } },
+    { parameters: [{ name: "r", value: 3 }, { name: "c", value: 1 }],
+      curve: { x: "r*cos(t)", y: "r*sin(t)", z: "c*t", t0: "0", t1: "4*pi", colour: "#e9ecef" } },
+    { parameters: [{ name: "a", value: 2 }],
+      curve: { x: "a*(1 + cos(t))", y: "a*sin(t)", z: "2*a*sin(t/2)", t0: "0", t1: "4*pi", colour: "#e9ecef" } },
+    { parameters: [{ name: "a", value: 2 }],
+      curve: { x: "t", y: "a*sin(t)", z: "0", t0: "-9", t1: "9", colour: "#e9ecef" } },
+  ];
+  let parameters = [];
+  let curve = null;
+  let u = 0;              // where the dot is: a value of t
+  let playing = true;
+
+  const TANGENT = "#ff3b30", NORMAL = "#2dc653", BINORMAL = "#3a86ff";
+  const CIRCLE = "#ffd60a", TO_CENTRE = "#6c757d", DOT = "#ffffff";
+  const COMB = "#7d5ba6", INFLECTION = "#ff9f1c";
+
+  // ---- 3. The curve ---------------------------------------------------------
+
+  // The fitted curve: { nurbs, item, t0, t1, size, kappaMax }, or null when a
+  // formula is wrong.
+  let fitted = null;
+  let wholeItems = [];    // the comb and the inflections: rebuilt only when the curve or the comb scale change
+  let framed = false;
+  const status = document.getElementById("status");
+
+  function currentParameters() {
+    // The parameters as { name: value }, skipping half-typed rows.
+    const params = {};
+    for (const p of parameters) {
+      if (p.name.trim() !== "" && Number.isFinite(p.value)) params[p.name.trim()] = p.value;
+    }
+    return params;
+  }
+
+  function fit() {
+    forget();
+    try {
+      // The ends of the range, such as "0", "2*pi" or "360 deg", as radians.
+      const t = [Units.evaluate(curve.t0, "rad"), Units.evaluate(curve.t1, "rad")];
+      // Curvature and torsion are second and third derivatives, so the page
+      // asks for a tighter fit than the default, of degree 5: the default
+      // cubic fit is good to about 1e-4 in position but only to about 1% in
+      // curvature.
+      const nurbs = NurbsCurve.fromEquation(curve.x, curve.y, curve.z,
+        { t, params: currentParameters(), degree: 5, tolerance: 1e-6 });
+      // The comb at scale 1: each tooth is as long as the curvature there.
+      // Its points also give the curve's size, which sizes the arrows.
+      const teeth = nurbs.comb(200, 1);
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      let kappaMax = 0;
+      for (const [p, tip] of teeth) {
+        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+        kappaMax = Math.max(kappaMax, Math.hypot(tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]));
+      }
+      const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+      fitted = { nurbs, item: view.showNurbs(nurbs, curve.colour), t0: t[0], t1: t[1], size, kappaMax };
+      showError("");
+    } catch (error) {
+      showError(error.message);
+    }
+    drawWhole();
+    if (fitted) {
+      u = Math.min(Math.max(u, fitted.t0), fitted.t1);
+      uInput.min = fitted.t0;
+      uInput.max = fitted.t1;
+    }
+    drawDot();
+    if (fitted && !framed) {
+      frameCurve();
+      framed = true;
+    }
+  }
+
+  // Take the curve away and free its kernel curve.
+  function forget() {
+    if (!fitted) return;
+    fitted.item.remove();
+    fitted.nurbs.close();
+    fitted = null;
+  }
+
+  // The comb and the inflections, over the whole curve.
+  function drawWhole() {
+    for (const item of wholeItems) item.remove();
+    wholeItems = [];
+    const list = document.getElementById("inflections");
+    list.replaceChildren();
+    list.className = "";
+    if (!fitted) return;
+    const { nurbs, size, kappaMax } = fitted;
+    const f = (v) => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); // no -0.000
+
+    // The curvature comb: 201 teeth, each square to the curve on the outside of
+    // the bend and as long as the curvature times the scale, and the line
+    // through their tips. The longest tooth is "Comb" times the curve's size.
+    if (combInput.checked && kappaMax > 1e-9) {
+      const scale = Number(combScaleInput.value) * size / kappaMax;
+      const teeth = nurbs.comb(200, scale);
+      const segments = [];
+      teeth.forEach(([p, tip], i) => {
+        segments.push(...p, ...tip);
+        if (i > 0) segments.push(...teeth[i - 1][1], ...tip);
+      });
+      wholeItems.push(view.showLines(segments, COMB));
+    }
+
+    // The inflections: where the curve turns from bending one way to the other.
+    const turns = nurbs.inflections();
+    if (turns.length === 0) {
+      list.className = "none";
+      list.append(Object.assign(document.createElement("li"), { textContent: "none" }));
+    }
+    turns.forEach((at, i) => {
+      const [x, y, z] = at.point;
+      list.append(Object.assign(document.createElement("li"), { textContent: `t = ${f(at.parameter)}, (${f(x)}, ${f(y)}, ${f(z)})` }));
+    });
+    if (inflectionsInput.checked && turns.length > 0) {
+      const dots = view.showPoints(turns.map((at) => [...at.point]), INFLECTION, 11);
+      dots.setOnTop(true);
+      wholeItems.push(dots);
+      turns.forEach((at, i) => {
+        wholeItems.push(view.showText(String(i + 1), at.point, { colour: "#ffffff", box: INFLECTION, size: 12, offset: [6, 6] }));
+      });
+    }
+  }
+
+  // Frame the curve alone: the dot's items are hidden while the camera frames,
+  // so a big osculating circle does not shrink the curve.
+  function frameCurve() {
+    for (const item of dotItems) setShown(item, false);
+    view.frame();
+    drawDot();
+  }
+
+  // Fit again a moment after the last keystroke, not on every one.
+  let timer = 0;
+  function refitSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(fit, 150);
+  }
+
+  // The curve's error message goes under its box, empty when the curve fits.
+  function showError(message) {
+    const error = document.querySelector("#curves .error");
+    if (error) error.textContent = message;
+  }
+
+  // ---- 4. The dot -----------------------------------------------------------
+
+  // The items that move with the dot are made once, then changed in place
+  // each frame: the dot, the three arrows, the osculating circle and the line
+  // to its centre.
+  const zero = [0, 0, 0, 0, 0, 0];
+  const dotItem = view.showPoints([[0, 0, 0]], DOT, 12);
+  dotItem.setOnTop(true);
+  const tangentItem = view.showLines(zero, TANGENT);
+  const normalItem = view.showLines(zero, NORMAL);
+  const binormalItem = view.showLines(zero, BINORMAL);
+  // The arrows draw over the curve and the comb, so they never hide behind them.
+  for (const item of [tangentItem, normalItem, binormalItem]) item.setOnTop(true);
+  const circleItem = view.showLines(zero, CIRCLE);
+  const toCentreItem = view.showLines(zero, TO_CENTRE);
+  const dotItems = [dotItem, tangentItem, normalItem, binormalItem, circleItem, toCentreItem];
+
+  // Show or hide an item. The View refuses setVisible to the state an item is
+  // already in, so the page keeps each item's state and calls only on a change.
+  const visible = new Map(dotItems.map((item) => [item, true]));
+  function setShown(item, on) {
+    if (visible.get(item) === on) return;
+    item.setVisible(on);
+    visible.set(item, on);
+  }
+
+  const uInput = document.getElementById("u");
+  const uText = document.getElementById("u-text");
+  const readout = Object.fromEntries(["t", "point", "speed", "kappa", "radius", "tau", "length"]
+    .map((k) => [k, document.getElementById("r-" + k)]));
+
+  const add = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+  function drawDot() {
+    if (!fitted) {
+      for (const item of dotItems) setShown(item, false);
+      for (const cell of Object.values(readout)) cell.textContent = "";
+      uText.textContent = "u = —";
+      return;
+    }
+    const { nurbs, t0, size } = fitted;
+    const f = (v) => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); // no -0.000
+
+    // The frame at u: the unit tangent, the unit normal toward the centre and
+    // the binormal (tangent x normal); the curvature; the osculating centre.
+    const c = nurbs.curvature(u);
+    // The point and its first three derivatives, for the speed and the torsion.
+    const [p, d1, d2, d3] = nurbs.derivatives(u, 3);
+    const speed = Math.hypot(...d1);
+    const straight = c.centre == null || c.kappa * size < 1e-9;
+    // Torsion, how fast the curve leaves its osculating plane:
+    // ((r' x r'') . r''') / |r' x r''|^2. The kernel's curvature has no torsion,
+    // so the page works it out from the derivatives.
+    const x = cross(d1, d2);
+    const tau = straight ? null : dot(x, d3) / dot(x, x);
+    // The arc length from the start of the curve to u.
+    const length = u > t0 ? nurbs.lengthBetween(t0, u).length : 0;
+
+    const arrow = 0.2 * size;   // the arrows' length, from the curve's size
+    dotItem.setPoints(p);
+    tangentItem.setLines([...p, ...add(p, c.tangent, arrow)]);
+    setShown(normalItem, !straight);
+    setShown(binormalItem, !straight);
+    if (!straight) {
+      normalItem.setLines([...p, ...add(p, c.normal, arrow)]);
+      binormalItem.setLines([...p, ...add(p, c.binormal, arrow)]);
+    }
+    // The osculating circle: radius 1/kappa about the centre, in the plane of
+    // the tangent and the normal. Hidden where the curve is all but straight.
+    const radius = straight ? Infinity : 1 / c.kappa;
+    const circle = radius <= 5 * size;
+    setShown(circleItem, circle);
+    setShown(toCentreItem, circle);
+    if (circle) {
+      const segments = [];
+      let previous = p;
+      for (let i = 1; i <= 96; i++) {
+        const a = (2 * Math.PI * i) / 96;
+        // From the point (a = 0), round the centre.
+        const q = add(add(c.centre, c.normal, -radius * Math.cos(a)), c.tangent, radius * Math.sin(a));
+        segments.push(...previous, ...q);
+        previous = q;
+      }
+      circleItem.setLines(segments);
+      toCentreItem.setLines([...p, ...c.centre]);
+    }
+    setShown(dotItem, true);
+    setShown(tangentItem, true);
+
+    uInput.value = u;
+    uText.textContent = `u = ${f(u)}`;
+    readout.t.textContent = f(u);
+    readout.point.textContent = `(${p.map(f).join(", ")})`;
+    readout.speed.textContent = f(speed);
+    readout.kappa.textContent = f(c.kappa);
+    readout.radius.textContent = straight ? "∞" : f(radius);
+    readout.tau.textContent = tau == null ? "—" : f(tau);
+    readout.length.textContent = f(length);
+  }
+
+  // Playback: the dot runs the whole range of t in 8 seconds at 1x, at a
+  // constant speed in t, and starts again at the end.
+  const playButton = document.getElementById("play");
+  const speedInput = document.getElementById("speed");
+  const speedText = document.getElementById("speed-text");
+
+  function setPlaying(on) {
+    playing = on;
+    playButton.textContent = playing ? "Pause" : "Play";
+    last = performance.now();
+  }
+  playButton.addEventListener("click", () => setPlaying(!playing));
+  speedInput.addEventListener("input", () => {
+    speedText.textContent = Number(speedInput.value).toFixed(1) + "x";
+  });
+  // Dragging the slider pauses playback and moves the dot.
+  uInput.addEventListener("input", () => {
+    setPlaying(false);
+    u = Number(uInput.value);
+    drawDot();
+  });
+
+  // One loop for the page. A frame can take longer than a screen refresh, so
+  // the next one waits at least as long as the last one took: frames are
+  // dropped, never queued.
+  let last = performance.now();
+  let next = 0;
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.max(now - last, 0) / 1000;
+    last = now;
+    if (!playing || !fitted) return;
+    const { t0, t1 } = fitted;
+    u += dt * Number(speedInput.value) * (t1 - t0) / 8;
+    if (u > t1) u = t0 + ((u - t0) % (t1 - t0));
+    if (now < next) return;
+    const start = performance.now();
+    drawDot();
+    const took = performance.now() - start;
+    next = start + Math.max(took, 1000 / 60);
+  }
+
+  document.getElementById("frame").addEventListener("click", frameCurve);
+
+  // A click is a press and release in the same place; a drag orbits instead.
+  let down = null;
+  canvas.addEventListener("pointerdown", (e) => { down = [e.offsetX, e.offsetY]; });
+  canvas.addEventListener("pointerup", async (e) => {
+    if (!down || Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 4) return;
+    down = null;
+    // The View picks in device pixels. On the curve the answer gives the
+    // parameter t there: the dot jumps to it, and playback pauses.
+    const ratio = window.devicePixelRatio || 1;
+    const hit = await view.pick(e.offsetX * ratio, e.offsetY * ratio);
+    if (!fitted || !hit || hit.item !== fitted.item.id || hit.t == null) {
+      status.textContent = "Click the curve to move the dot.";
+      return;
+    }
+    setPlaying(false);
+    u = hit.t;
+    drawDot();
+    status.textContent = `Picked t = ${hit.t.toFixed(3)}.`;
+  });
+
+  const combInput = document.getElementById("comb");
+  const combScaleInput = document.getElementById("comb-scale");
+  const inflectionsInput = document.getElementById("show-inflections");
+  combInput.addEventListener("change", drawWhole);
+  inflectionsInput.addEventListener("change", drawWhole);
+  combScaleInput.addEventListener("input", () => {
+    document.getElementById("comb-text").textContent = Number(combScaleInput.value).toFixed(2);
+    drawWhole();
+  });
+
+  // ---- 5. The sidebar -------------------------------------------------------
+
+  // A text or number box that writes back into the state and fits again.
+  function field(value, label, onInput, type = "text") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.placeholder = input.ariaLabel = label;
+    input.addEventListener("input", () => {
+      // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+      const number = input.value === "" ? NaN : Number(input.value);
+      onInput(type === "number" ? number : input.value);
+      refitSoon();
+    });
+    return input;
+  }
+
+  function removeButton(onClick) {
+    const button = document.createElement("button");
+    button.textContent = "×";
+    button.title = "Remove";
+    button.addEventListener("click", () => { onClick(); renderSidebar(); fit(); });
+    return button;
+  }
+
+  function labelled(text, ...inputs) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = text;
+    row.append(label, ...inputs);
+    return row;
+  }
+
+  function parameterRow(p) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const value = field(p.value, "value", (v) => { p.value = v; }, "number");
+    value.step = "any";
+    row.append(
+      field(p.name, "name", (v) => { p.name = v; }),
+      value,
+      removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
+    );
+    return row;
+  }
+
+  function curveRow(c) {
+    const box = document.createElement("div");
+    box.className = "curve";
+    const error = document.createElement("p");
+    error.className = "error";
+    box.append(
+      labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
+      labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
+      labelled("z", field(c.z, "z(t)", (v) => { c.z = v; })),
+      labelled("t",
+        field(c.t0, "t from", (v) => { c.t0 = v; }),
+        field(c.t1, "t to", (v) => { c.t1 = v; }),
+        field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
+      ),
+      error,
+    );
+    return box;
+  }
+
+  function renderSidebar() {
+    document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+    document.getElementById("curves").replaceChildren(curveRow(curve));
+  }
+
+  document.getElementById("add-parameter").addEventListener("click", () => {
+    parameters.push({ name: "k", value: 1 });
+    renderSidebar();
+    fit();
+  });
+
+  // A starter replaces the parameters and the curve, and frames the new curve.
+  function start(index) {
+    const s = starters[index];
+    parameters = s.parameters.map((p) => ({ ...p }));
+    curve = { ...s.curve };
+    renderSidebar();
+    framed = false;
+    u = 0;
+    status.textContent = "Click the curve to move the dot.";
+    fit();
+    if (fitted) u = fitted.t0;
+    drawDot();
+  }
+  document.getElementById("starter").addEventListener("change", (e) => start(Number(e.target.value)));
+
+  start(0);
+  status.textContent = "Click the curve to move the dot.";
+  requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
