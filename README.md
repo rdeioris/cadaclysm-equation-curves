@@ -61,7 +61,7 @@ const item = view.showProfiles(profile, colour);
 The same sidebar, with a third formula, `z`. The starters are a helix, a trefoil knot and Viviani's curve, with the parameters `r`, `h` and `a`.
 
 - Drag to orbit, right-drag or Shift-drag to pan, and use the wheel to zoom. "Frame" brings every curve back into view.
-- Click a curve. The line under the sidebar names it (curve 1 is the top one), its `t` there and the point, for example `curve 1, t = 9.425, (-3.000, 0.000, 3.000)`.
+- Click a curve. The line under the "Frame" button names it (curve 1 is the top one), its `t` there and the point, for example `curve 1, t = 18.847, (3.000, -0.007, 5.999)`: the top end of the helix.
 - A wrong formula shows its message under that curve, which draws nothing.
 
 Each curve becomes a kernel NURBS curve, and a click asks the View what is under the pointer:
@@ -78,13 +78,13 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 
 ![One helix in the View](screenshots/minimal.png)
 
-About thirty lines: the import map, a canvas, and four calls.
+About thirty lines: the import map, a canvas, and a few calls.
 
 ```js
 await load({ backend: "wasm", wasm });
 const view = await View.create(document.getElementById("view"));
 const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
-view.showNurbs(curve);
+view.showNurbs(curve, "#d1495b");
 view.frame();
 ```
 
