@@ -24,7 +24,7 @@
   button { font: inherit; padding: 3px 10px; }
   .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
   .error:empty { display: none; }
-  #status { font-family: ui-monospace, monospace; font-size: 12px; }
+  #status { display: block; margin-top: 6px; font-family: ui-monospace, monospace; font-size: 12px; }
   @media (max-width: 700px) {
     body { flex-direction: column; height: auto; }
     aside { width: auto; border-right: 0; }
@@ -44,6 +44,7 @@
     <h1>Equation curves in 3D</h1>
     <p class="pages"><a href="index.html">2D</a> · 3D · <a href="minimal.html">Minimal</a></p>
     <p class="hint">Each curve is <code>x(t)</code>, <code>y(t)</code> and <code>z(t)</code>. Angles are in radians: one turn is <code>2*pi</code>. Drag to orbit, click a curve to read it.</p>
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
 
     <h2>Parameters</h2>
     <div id="parameters"></div>
@@ -53,7 +54,6 @@
     <div id="curves"></div>
     <button id="add-curve">Add curve</button>
 
-    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
   </aside>
   <main>
     <canvas id="view"></canvas>
