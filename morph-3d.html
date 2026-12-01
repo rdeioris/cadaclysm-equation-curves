@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morphing equation curves</title>
+  <style>
+  * { box-sizing: border-box; }
+  body { margin: 0; display: flex; height: 100vh; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+  aside { width: 380px; padding: 16px; overflow-y: auto; background: #f6f6f4; border-right: 1px solid #ddd; }
+  main { flex: 1; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .hint { color: #666; margin: 0; }
+  .pages { margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .curve { padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .curve h3 { font-size: 13px; margin: 0 0 6px; }
+  .curve .row label { width: 18px; color: #666; }
+  input, select { font: inherit; padding: 3px 5px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  input[type="text"] { flex: 1; font-family: ui-monospace, monospace; }
+  input[type="number"] { width: 70px; }
+  input[type="color"] { width: 32px; height: 26px; padding: 1px; }
+  input[type="range"] { flex: 1; }
+  button { font: inherit; padding: 3px 10px; }
+  .error { color: #b00020; margin: 4px 0 0; font-size: 12px; }
+  .error:empty { display: none; }
+  .clock { margin-top: 12px; }
+  .clock label { width: 40px; }
+  .clock select { flex: 1; }
+  #frame-text { font-family: ui-monospace, monospace; font-size: 12px; min-width: 56px; text-align: right; }
+  #play { width: 64px; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: auto; }
+    aside { width: auto; border-right: 0; }
+    main { height: 70vh; }
+  }
+  </style>
+  <!-- The cadaclysm packages, straight from npm through a CDN: no install, no build. -->
+  <script type="importmap">
+  { "imports": {
+    "cadaclysm/": "https://cdn.jsdelivr.net/npm/cadaclysm@0.17.0-dev.4/",
+    "@cadaclysm/wasm": "https://cdn.jsdelivr.net/npm/@cadaclysm/wasm@0.17.0-dev.4/index.js"
+  } }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Morphing equation curves</h1>
+    <p class="pages"><a href="minimal-2d.html">Minimal 2D</a> · <a href="2d.html">2D</a> · <a href="svg-2d.html">SVG 2D</a> · <a href="audio-1d.html">Audio 1D</a> · <a href="minimal-3d.html">Minimal 3D</a> · <a href="3d.html">3D</a> · <a href="animated-2d.html">Animated 2D</a> · Morph 3D</p>
+    <p class="hint">Two curves in space, each <code>x(t)</code>, <code>y(t)</code> and <code>z(t)</code>. The kernel works out the curves in between, and the page plays them back and forth. Drag to orbit.</p>
+
+    <div class="clock">
+      <div class="row">
+        <button id="play">Pause</button>
+        <input id="scrub" type="range" min="0" max="61" step="1" value="0" aria-label="frame">
+        <span id="frame-text">0 / 61</span>
+      </div>
+      <div class="row">
+        <label for="method">Blend</label>
+        <select id="method">
+          <option value="matching">by control point (matching)</option>
+          <option value="sampling">by arc length (sampling)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="starter">Start</label>
+        <select id="starter">
+          <option value="0">a circle into a trefoil knot</option>
+          <option value="1">Viviani's curve into a torus knot</option>
+        </select>
+      </div>
+    </div>
+    <p><button id="frame">Frame</button> <span id="status">Loading the kernel…</span></p>
+
+    <h2>Parameters</h2>
+    <div id="parameters"></div>
+    <button id="add-parameter">Add parameter</button>
+
+    <h2>Curves</h2>
+    <div id="curves"></div>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+  </main>
+  <script type="module">
+  // Morphing equation curves: two curves defined by formulas, and the curves in
+  // between them, worked out by the cadaclysm kernel and played in its View.
+  //
+  // The script has five parts:
+  //   1. Load the kernel and make the View.
+  //   2. The state: the parameters, the two curves and the playback.
+  //   3. Building: both curves, then the in-betweens, once per edit.
+  //   4. Playback: one View item, replaced frame by frame, back and forth.
+  //   5. The sidebar: one row per parameter, one box per curve.
+
+  import * as wasm from "@cadaclysm/wasm";
+  import { load, NurbsCurve, Units } from "cadaclysm/cadaclysm_blacksmith.js";
+  import { View } from "cadaclysm/cadaclysm_view.js";
+
+  // ---- 1. The kernel and the View ------------------------------------------
+
+  // No license is needed: the kernel and the View run in full without one.
+  await load({ backend: "wasm", wasm });
+
+  const view = await View.create(document.getElementById("view")); // drag to orbit, the wheel to zoom
+  view.standard("iso");        // look from a corner, down at the XY plane
+  view.setOrthographic(false); // with perspective
+  view.setLayer("grid", true); // the ground grid
+
+  // ---- 2. The state ---------------------------------------------------------
+
+  // Names the formulas can use, and their values.
+  const parameters = [
+    { name: "a", value: 2 },
+    { name: "r", value: 3 },
+  ];
+
+  // The starting pairs: "from" morphs into "to".
+  const starters = [
+    [
+      // A circle of radius 3...
+      { name: "From", x: "3*cos(t)", y: "3*sin(t)", z: "0", t0: "0", t1: "2*pi", colour: "#d1495b" },
+      // ...into a trefoil knot.
+      { name: "To", x: "sin(t) + 2*sin(2*t)", y: "cos(t) - 2*cos(2*t)", z: "-sin(3*t)", t0: "0", t1: "2*pi", colour: "#00798c" },
+    ],
+    [
+      // Viviani's curve, where a sphere meets a cylinder...
+      { name: "From", x: "a*(1 + cos(t))", y: "a*sin(t)", z: "2*a*sin(t/2)", t0: "0", t1: "4*pi", colour: "#d1495b" },
+      // ...into a knot of five crossings round a torus of radius r. Both are
+      // closed: the kernel will not blend a closed curve with an open one.
+      { name: "To", x: "(r + cos(5*t))*cos(2*t)", y: "(r + cos(5*t))*sin(2*t)", z: "-sin(5*t)", t0: "0", t1: "2*pi", colour: "#00798c" },
+    ],
+  ];
+  let curves = starters[0].map((c) => ({ ...c }));
+
+  const COUNT = 60;        // in-betweens the kernel makes
+  const FPS = 30;          // frames a second during playback
+  let frames = [];         // from, the in-betweens, to: NurbsCurves
+  let index = 0;           // the frame shown
+  let step = 1;            // +1 forwards, -1 backwards
+  let playing = true;
+
+  // ---- 3. Building ----------------------------------------------------------
+
+  const status = document.getElementById("status");
+  const methodInput = document.getElementById("method");
+  let guides = [];         // the faint "from" and "to" items
+  let framed = false;      // the camera frames the drawing once, the first time
+
+  function build() {
+    // Take the old curves away and free them.
+    for (const item of guides) item.remove();
+    guides = [];
+    for (const curve of frames) curve.close();
+    frames = [];
+    status.textContent = "";
+
+    const params = {};
+    for (const p of parameters) {
+      if (p.name.trim() !== "" && Number.isFinite(p.value)) params[p.name.trim()] = p.value;
+    }
+
+    // Both curves, each fitted to its formulas by the kernel.
+    const ends = curves.map((curve, i) => {
+      try {
+        const t = [Units.evaluate(curve.t0, "rad"), Units.evaluate(curve.t1, "rad")];
+        const nurbs = NurbsCurve.fromEquation(curve.x, curve.y, curve.z, { t, params });
+        showError(i, "");
+        return nurbs;
+      } catch (error) {
+        showError(i, error.message);
+        return null;
+      }
+    });
+
+    if (ends.every((c) => c)) {
+      const [from, to] = ends;
+      try {
+        // The kernel makes the in-betweens. 'matching' makes the two curves
+        // share degree and knots, then blends control point by control point;
+        // 'sampling' blends points at the same fraction of the length instead.
+        const method = methodInput.value;
+        const between = from.tween(to, COUNT, method, method === "sampling" ? 200 : null);
+        frames = [from, ...between, to];
+        // The two ends, faint, so the morph has somewhere to go.
+        guides = [view.showNurbs(from, faint(curves[0].colour)), view.showNurbs(to, faint(curves[1].colour))];
+      } catch (error) {
+        status.textContent = error.message;
+        from.close();
+        to.close();
+      }
+    } else {
+      for (const c of ends) c?.close();
+    }
+
+    scrub.max = Math.max(frames.length - 1, 0);
+    index = Math.min(index, scrub.max);
+    if (frames.length === 0) setPlaying(false); // nothing to play: stop cleanly
+    playButton.disabled = frames.length === 0;
+    show(index);
+
+    if (!framed && frames.length > 0) {
+      view.frame();
+      framed = true;
+    }
+  }
+
+  // A colour mixed most of the way to the View's dark background.
+  function faint(hex, k = 0.35) {
+    const n = parseInt(hex.slice(1), 16);
+    const mix = (c, bg) => Math.round(bg + (c - bg) * k);
+    const rgb = [mix(n >> 16 & 255, 40), mix(n >> 8 & 255, 42), mix(n & 255, 48)];
+    return "#" + rgb.map((c) => c.toString(16).padStart(2, "0")).join("");
+  }
+
+  // The colour of frame i: from the "from" colour to the "to" colour.
+  function blend(i) {
+    const a = parseInt(curves[0].colour.slice(1), 16), b = parseInt(curves[1].colour.slice(1), 16);
+    const s = frames.length > 1 ? i / (frames.length - 1) : 0;
+    const mix = (shift) => Math.round((a >> shift & 255) * (1 - s) + (b >> shift & 255) * s);
+    return "#" + [16, 8, 0].map((shift) => mix(shift).toString(16).padStart(2, "0")).join("");
+  }
+
+  // Each curve's error message goes under its box, empty when the curve builds.
+  function showError(i, message) {
+    const box = document.querySelectorAll("#curves .curve")[i];
+    if (box) box.querySelector(".error").textContent = message;
+  }
+
+  // Rebuild a moment after the last keystroke, not on every one: never per frame.
+  let timer = 0;
+  function rebuildSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(build, 150);
+  }
+
+  methodInput.addEventListener("change", build);
+  document.getElementById("starter").addEventListener("change", (e) => {
+    curves = starters[Number(e.target.value)].map((c) => ({ ...c }));
+    renderSidebar();
+    build();
+    view.frame();
+  });
+  document.getElementById("frame").addEventListener("click", () => view.frame());
+
+  // ---- 4. Playback ----------------------------------------------------------
+
+  const playButton = document.getElementById("play");
+  const scrub = document.getElementById("scrub");
+  const frameText = document.getElementById("frame-text");
+  let item = null;         // the View item of the frame shown
+
+  // Show frame i. A shown NURBS item is replaced, not changed in place.
+  function show(i) {
+    item?.remove();
+    item = null;
+    index = i;
+    if (frames[i]) item = view.showNurbs(frames[i], blend(i));
+    scrub.value = i;
+    frameText.textContent = `${i} / ${Math.max(frames.length - 1, 0)}`;
+  }
+
+  function setPlaying(on) {
+    playing = on;
+    playButton.textContent = on ? "Pause" : "Play";
+  }
+
+  playButton.addEventListener("click", () => setPlaying(!playing));
+  // Dragging the slider pauses playback and shows that frame.
+  scrub.addEventListener("input", () => {
+    setPlaying(false);
+    show(Number(scrub.value));
+  });
+
+  // Back and forth: forwards to the "to" curve, then backwards to "from".
+  let last = 0;
+  function tick(now) {
+    requestAnimationFrame(tick);
+    if (!playing || frames.length < 2 || now - last < 1000 / FPS) return;
+    last = now;
+    if (index + step < 0 || index + step >= frames.length) step = -step;
+    show(index + step);
+  }
+
+  // ---- 5. The sidebar -------------------------------------------------------
+
+  // A text or number box that writes back into the state and rebuilds.
+  function field(value, label, onInput, type = "text") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.placeholder = input.ariaLabel = label;
+    input.addEventListener("input", () => {
+      // A blank number box is NaN, not 0, so half-typed numbers are skipped.
+      const number = input.value === "" ? NaN : Number(input.value);
+      onInput(type === "number" ? number : input.value);
+      rebuildSoon();
+    });
+    return input;
+  }
+
+  function removeButton(onClick) {
+    const button = document.createElement("button");
+    button.textContent = "×";
+    button.title = "Remove";
+    button.addEventListener("click", () => { onClick(); renderSidebar(); build(); });
+    return button;
+  }
+
+  function labelled(text, ...inputs) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = text;
+    row.append(label, ...inputs);
+    return row;
+  }
+
+  function parameterRow(p) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(
+      field(p.name, "name", (v) => { p.name = v; }),
+      field(p.value, "value", (v) => { p.value = v; }, "number"),
+      removeButton(() => parameters.splice(parameters.indexOf(p), 1)),
+    );
+    return row;
+  }
+
+  function curveRow(c) {
+    const box = document.createElement("div");
+    box.className = "curve";
+    const title = document.createElement("h3");
+    title.textContent = c.name;
+    const error = document.createElement("p");
+    error.className = "error";
+    box.append(
+      title,
+      labelled("x", field(c.x, "x(t)", (v) => { c.x = v; })),
+      labelled("y", field(c.y, "y(t)", (v) => { c.y = v; })),
+      labelled("z", field(c.z, "z(t)", (v) => { c.z = v; })),
+      labelled("t",
+        field(c.t0, "t from", (v) => { c.t0 = v; }),
+        field(c.t1, "t to", (v) => { c.t1 = v; }),
+        field(c.colour, "colour", (v) => { c.colour = v; }, "color"),
+      ),
+      error,
+    );
+    return box;
+  }
+
+  function renderSidebar() {
+    document.getElementById("parameters").replaceChildren(...parameters.map(parameterRow));
+    document.getElementById("curves").replaceChildren(...curves.map(curveRow));
+  }
+
+  document.getElementById("add-parameter").addEventListener("click", () => {
+    parameters.push({ name: "k", value: 1 });
+    renderSidebar();
+    build();
+  });
+
+  renderSidebar();
+  build();
+  requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
