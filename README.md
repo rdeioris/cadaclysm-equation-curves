@@ -10,6 +10,8 @@ Start with Minimal 2D: one curve in the plane in about thirty lines, to copy int
 - `audio-1d.html`: graphs `y(x)`, as profiles, each one playable as a sound.
 - `minimal-3d.html`: the smallest page that draws one curve in space, as a NURBS curve.
 - `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`, as NURBS curves. Click a curve to read its `t` and its point.
+- `animated-2d.html`: curves in the plane that move: every formula may use `time`.
+- `morph-3d.html`: one curve in space turning into another, the in-betweens made by the kernel.
 
 ## Try it
 
@@ -22,6 +24,8 @@ Open the live pages:
 - Audio 1D: https://rdeioris.github.io/cadaclysm-equation-curves/audio-1d.html
 - Minimal 3D: https://rdeioris.github.io/cadaclysm-equation-curves/minimal-3d.html
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
+- Animated 2D: https://rdeioris.github.io/cadaclysm-equation-curves/animated-2d.html
+- Morph 3D: https://rdeioris.github.io/cadaclysm-equation-curves/morph-3d.html
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
 
@@ -146,6 +150,47 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 // hit.item is item.id, hit.t the curve's parameter there, hit.point the point
 ```
 
+## Animated 2D
+
+![A turning rose, a drifting Lissajous figure, a breathing spiral and a spirograph drawing itself](screenshots/animated-2d.png)
+
+The 2D page's sidebar, with a clock: every formula, and both ends of `t`, may use `time`, the seconds since Play. Play/Pause stops and starts the clock, Speed runs it from 0.1x to 3x.
+
+- The starters are a rose that turns, `r*cos(n*t + time)*cos(t)`, a Lissajous figure that drifts, `r*sin(a*t + time)`, a spiral that breathes, `(1 + 0.3*sin(2*time))*t*cos(t)`, and a spirograph that draws itself in 4 s and starts again every 8 s: its "t to" is `max(0.01, 6*pi*min(1, (time - 8*floor(time/8))/4))`. The `max(0.01, ...)` keeps the end of `t` past its start.
+- While paused, an edit redraws at the time shown.
+- A wrong formula shows its message under its curve; the other curves keep moving.
+
+Each animation frame fits every curve again at the new time and replaces its View item: the old item is removed and the new profile shown. A frame waits for the last one, so a slow fit drops frames instead of queueing them.
+
+```js
+params.time = time;
+item.remove();
+const [profile] = Profile.equation(x, y, { t: [t0, t1], params });
+item = view.showProfiles(profile, colour);
+```
+
+## Morph 3D
+
+![A circle halfway to a trefoil knot, the two ends drawn faintly](screenshots/morph-3d.png)
+
+Two curves in space, "From" and "To", each `x(t)`, `y(t)` and `z(t)` with a range for `t`. The kernel makes the 60 curves in between, and the page plays all 62 back and forth, each frame in a colour between the two. The two ends stay in view, faint.
+
+- Play/Pause, and the slider to pick a frame by hand: 0 is "From", 61 is "To".
+- Blend: by control point (the kernel first gives both curves the same degree and knots) or by arc length (points at the same fraction of each curve's length).
+- Start: a circle into a trefoil knot, or Viviani's curve into a torus knot.
+- A wrong formula, or a pair the kernel will not blend, shows its message and stops playback. For example, the kernel will not blend a closed curve with an open one.
+
+The in-betweens are worked out once per edit, never per frame:
+
+```js
+const from = NurbsCurve.fromEquation(x0, y0, z0, { t: [a0, b0], params });
+const to = NurbsCurve.fromEquation(x1, y1, z1, { t: [a1, b1], params });
+const frames = [from, ...from.tween(to, 60, "matching"), to];
+
+item.remove();
+item = view.showNurbs(frames[i], colour);
+```
+
 ## Formulas
 
 - A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to". On the Audio 1D page the variable is `x` instead, from "x from" to "x to".
@@ -154,6 +199,7 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 - "t from" and "t to" take a formula without parameters: `15`, `-pi`, `pi/2`, `6*pi*2`, `360 deg`.
 - Use a parameter by its name, for example `r*cos(n*t)`.
 - A graph `y = f(x)` is a curve with x = `t`.
+- On the Animated 2D page, `time` is the seconds since Play, and "t from" and "t to" may use it and the parameters.
 - Operators: `+ - * / ^` (`^` is power), and parentheses.
 - Constant: `pi`.
 - Functions: `sin cos tan asin acos atan atan2 deg sqrt abs min max clamp round floor ceil`.
@@ -161,12 +207,12 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 
 ## How it works
 
-The 2D, Audio 1D and 3D pages' scripts are in parts, each marked by a comment.
+The 2D, Audio 1D, 3D, Animated 2D and Morph 3D pages' scripts are in parts, each marked by a comment.
 
 1. Load the kernel and make the View.
 2. The state: a `parameters` array and a `curves` array.
 3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
-4. On the Audio 1D page, the sound. On the Audio 1D and 3D pages, clicking: a press and release in the same place asks the View for a pick.
+4. On the Audio 1D page, the sound. On the Audio 1D and 3D pages, clicking: a press and release in the same place asks the View for a pick. On the Animated 2D and Morph 3D pages, the playback loop, one `requestAnimationFrame` loop for the page.
 5. The sidebar, built from the state.
 
 ## Packages
