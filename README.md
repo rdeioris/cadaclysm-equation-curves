@@ -12,6 +12,8 @@ Start with Minimal 2D: one curve in the plane in about thirty lines, to copy int
 - `3d.html`: curves in space, `x(t)`, `y(t)` and `z(t)`, as NURBS curves. Click a curve to read its `t` and its point.
 - `animated-2d.html`: curves in the plane that move: every formula may use `time`.
 - `morph-3d.html`: one curve in space turning into another, the in-betweens made by the kernel.
+- `intersections-2d.html`: curves in the plane and every place two of them cross, touch or overlap, found by the kernel.
+- `collisions-3d.html`: a ring sliding through a coil: the gap between two curves in space, and where they collide.
 
 ## Try it
 
@@ -26,6 +28,8 @@ Open the live pages:
 - 3D: https://rdeioris.github.io/cadaclysm-equation-curves/3d.html
 - Animated 2D: https://rdeioris.github.io/cadaclysm-equation-curves/animated-2d.html
 - Morph 3D: https://rdeioris.github.io/cadaclysm-equation-curves/morph-3d.html
+- Intersections 2D: https://rdeioris.github.io/cadaclysm-equation-curves/intersections-2d.html
+- Collisions 3D: https://rdeioris.github.io/cadaclysm-equation-curves/collisions-3d.html
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
 
@@ -191,6 +195,52 @@ item.remove();
 item = view.showNurbs(frames[i], colour);
 ```
 
+## Intersections 2D
+
+![A circle, a Lissajous figure and a line, with their crossings in red and touches in orange](screenshots/intersections-2d.png)
+
+The 2D page's sidebar, and a list of hits: for every two curves, the kernel finds where they meet. Each hit names the two curves (by number and colour), its kind, `t` on each curve and the point.
+
+- Crossings are red dots, touches (where the curves are tangent) orange dots, and overlaps (where two curves run together) a thick yellow stroke along the shared stretch.
+- The starters are a circle of radius `r`, a Lissajous figure `5*sin(3*t + phase)`, `4*sin(2*t)` that crosses it twelve times, and the line `y = r` along the top of the circle, which touches the circle and the Lissajous figure's tops.
+- Drag the `phase` slider: the crossings slide round the circle, and meet and part where the Lissajous figure grazes it. The hits are found again as the slider moves, no more often than the last search took.
+- Add a curve that runs along another, such as `r*cos(t)`, `r*sin(t)` with `t` from 1 to 3, to see an overlap.
+- A wrong formula shows its message under that curve; the other pairs still show their hits.
+
+Each curve is a kernel NURBS curve in the plane `z = 0`, and each pair asks the kernel where they meet. A curve is fitted again only when its formulas or a parameter it uses change, so dragging `phase` refits the Lissajous figure alone. Each curve is a fit, good to about 1e-4, so the page asks for hits within 1e-3: a line tangent to a fitted circle can miss it by the fit's error.
+
+```js
+const a = NurbsCurve.fromEquation(xa, ya, "0", { t: [t0, t1], params });
+const b = NurbsCurve.fromEquation(xb, yb, "0", { t: [u0, u1], params });
+for (const hit of a.curveHits(b, 1e-3)) {
+  // hit.overlap, hit.touch, or a crossing; hit.a0 and hit.b0 are t on each curve,
+  // hit.pointA0 the point; an overlap runs from a0 to a1 along a
+  if (hit.overlap) view.showNurbs(a.trim(hit.a0, hit.a1), "#ffd60a"); // the shared stretch
+}
+```
+
+## Collisions 3D
+
+![A ring threading through the wall of a coil, the gap between them marked in red](screenshots/collisions-3d.png)
+
+Two curves in space: a coil, four turns of radius `r`, and a ring of radius 1.5 standing in the XZ plane with its centre at `(d, 0, 6)`. Play sweeps `d` back and forth from -7 to 7, so the ring threads in and out through the coil's wall; the slider sets `d` by hand.
+
+- Each step the kernel finds the nearest points of the two curves. The page draws the segment between them and labels it with the gap.
+- The badge says the state: green "clear" while the gap is more than the clearance (0.5), orange "too close" within it, and red "collision" where the curves meet, to within "Touch within" (0.1), with every meeting point a red dot.
+- The line beside the badge gives the gap and `t` on each curve at the nearest points.
+- Drag to orbit. "Frame" frames the whole sweep, as the page does when it opens. Click a curve to read its `t` and its point.
+- Only the ring moves, so only the ring is fitted again each step; the old one is closed.
+
+Two curves in space almost never meet exactly: as `d` sweeps, the gap reaches 0 only for an instant. So the page counts a collision within a small distance, the "Touch within" value, which it passes to the kernel as the tolerance for the meeting points.
+
+```js
+const pair = coil.closestPoints(ring);
+// pair.distance, pair.pointA and pair.tA on the coil, pair.pointB and pair.tB on the ring
+const hits = coil.curveHits(ring, touch);
+view.showLines([...pair.pointA, ...pair.pointB], colour);
+view.showText(pair.distance.toFixed(3), middle, { colour: "#ffffff", box: colour });
+```
+
 ## Formulas
 
 - A curve is `x(t)`, `y(t)` and, on the 3D page, `z(t)`. The value `t` runs from "t from" to "t to". On the Audio 1D page the variable is `x` instead, from "x from" to "x to".
@@ -207,12 +257,12 @@ item = view.showNurbs(frames[i], colour);
 
 ## How it works
 
-The 2D, Audio 1D, 3D, Animated 2D and Morph 3D pages' scripts are in parts, each marked by a comment.
+The 2D, Audio 1D, 3D, Animated 2D, Morph 3D, Intersections 2D and Collisions 3D pages' scripts are in parts, each marked by a comment.
 
 1. Load the kernel and make the View.
 2. The state: a `parameters` array and a `curves` array.
 3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
-4. On the Audio 1D page, the sound. On the Audio 1D and 3D pages, clicking: a press and release in the same place asks the View for a pick. On the Animated 2D and Morph 3D pages, the playback loop, one `requestAnimationFrame` loop for the page.
+4. On the Audio 1D page, the sound. On the Audio 1D, 3D and Collisions 3D pages, clicking: a press and release in the same place asks the View for a pick. On the Animated 2D, Morph 3D and Collisions 3D pages, the playback loop, one `requestAnimationFrame` loop for the page. On the Intersections 2D page, the hits of every pair of curves.
 5. The sidebar, built from the state.
 
 ## Packages
