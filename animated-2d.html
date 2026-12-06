@@ -125,7 +125,7 @@
     // in 4 s, then starts again every 8 s. t must end past where it starts, so
     // the end is never less than 0.01.
     { x: "4*cos(t) + 10*cos(2*t/3)", y: "4*sin(t) - 10*sin(2*t/3)", t0: "0",
-      t1: "max(0.01, 6*pi*min(1, (time - 8*floor(time/8))/4))", colour: "#30638e" },
+      t1: "max(0.01, 6*pi*min(1, mod(time, 8)/4))", colour: "#30638e" },
   ];
 
   let time = 0;        // seconds since Play, at Speed
