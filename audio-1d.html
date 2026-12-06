@@ -91,6 +91,9 @@
   view.standard("top");        // look straight down on the XY plane
   view.setOrthographic(true);  // no perspective: a flat drawing
   view.setLayer("grid", true); // the grid
+  // The grid: one unit a cell, over -8..8 on the XY plane. It is fixed, so it
+  // never moves or rescales while the curves change.
+  view.setGrid({ step: 1, extent: 8 });
 
   // The sound evaluates the formulas itself, exactly, with the kernel's
   // expression language: a document with no nodes is just an evaluator.

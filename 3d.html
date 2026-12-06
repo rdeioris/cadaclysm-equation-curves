@@ -83,6 +83,9 @@
   view.standard("iso");        // look from a corner, down at the XY plane
   view.setOrthographic(false); // with perspective
   view.setLayer("grid", true); // the ground grid
+  // The grid: one unit a cell, over -5..5 on the XY plane. It is fixed, so it
+  // never moves or rescales while the curves change.
+  view.setGrid({ step: 1, extent: 5 });
 
   // ---- 2. The state ---------------------------------------------------------
 

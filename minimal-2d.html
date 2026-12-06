@@ -28,6 +28,7 @@
   const view = await View.create(document.getElementById("view"));
   view.standard("top");       // look straight down on the XY plane
   view.setOrthographic(true); // no perspective: a flat drawing
+  view.setGrid({ step: 1, extent: 2 }); // the grid: one unit a cell, over -2..2
 
   // A rose of three petals: x(t) and y(t), with t in radians, half a turn.
   const [profile] = Profile.equation("cos(3*t)*cos(t)", "cos(3*t)*sin(t)", { t: [0, Math.PI] });

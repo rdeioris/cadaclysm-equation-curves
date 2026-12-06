@@ -26,6 +26,7 @@
 
   await load({ backend: "wasm", wasm });
   const view = await View.create(document.getElementById("view"));
+  view.setGrid({ step: 1, extent: 2 }); // the grid: one unit a cell, over -2..2
 
   // A helix: x(t), y(t) and z(t), with t in radians, two turns.
   const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
