@@ -307,7 +307,6 @@ The 2D, Audio 1D, 3D, Animated 2D, Morph 3D, Intersections 2D, Collisions 3D and
 
 ## Packages
 
-- `cadaclysm` on npm: https://www.npmjs.com/package/cadaclysm
 - The SDK: https://github.com/rdeioris/cadaclysm-sdk
 
 ## License
