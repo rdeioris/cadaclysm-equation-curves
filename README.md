@@ -43,7 +43,7 @@ A module page needs a web server. A file opened from disk will not work.
 python -m http.server 8000
 ```
 
-There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0-dev.4) from jsDelivr through an import map, and has its CSS and script inline.
+There is no install and no build step. Each page loads `cadaclysm` and `@cadaclysm/wasm` (0.17.0) from jsDelivr through an import map, and has its CSS and script inline.
 
 The old address `1d.html` redirects to `audio-1d.html`.
 
