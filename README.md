@@ -35,6 +35,8 @@ Open the live pages:
 
 Use a recent Chrome, Edge or Firefox. No license key is needed: the kernel and the View run in full without one.
 
+The grid is one unit per cell on every page with a View. It lies on the XY plane, centred on the origin, and is sized once per page to hold the starting curves (`view.setGrid({ step: 1, extent })`), so it never moves or rescales while the curves animate or change.
+
 ## Run it locally
 
 A module page needs a web server. A file opened from disk will not work.
@@ -58,6 +60,7 @@ await load({ backend: "wasm", wasm });
 const view = await View.create(document.getElementById("view"));
 view.standard("top");
 view.setOrthographic(true);
+view.setGrid({ step: 1, extent: 2 }); // one unit per cell, over -2..2
 const [profile] = Profile.equation("cos(3*t)*cos(t)", "cos(3*t)*sin(t)", { t: [0, Math.PI] });
 view.showProfiles(profile, "#d1495b");
 view.frame();
@@ -131,6 +134,7 @@ The same thirty lines in space: a NURBS curve, fitted to `x(t)`, `y(t)` and `z(t
 ```js
 await load({ backend: "wasm", wasm });
 const view = await View.create(document.getElementById("view"));
+view.setGrid({ step: 1, extent: 2 });
 const curve = NurbsCurve.fromEquation("cos(t)", "sin(t)", "t/4", { t: [0, 4 * Math.PI] });
 view.showNurbs(curve, "#d1495b");
 view.frame();
@@ -162,7 +166,7 @@ const hit = await view.pick(x, y);   // device pixels from the canvas's top left
 
 The 2D page's sidebar, with a clock: every formula, and both ends of `t`, may use `time`, the seconds since Play. Play/Pause stops and starts the clock, Speed runs it from 0.1x to 3x.
 
-- The starters are a rose that turns, `r*cos(n*t + time)*cos(t)`, a Lissajous figure that drifts, `r*sin(a*t + time)`, a spiral that breathes, `(1 + 0.3*sin(2*time))*t*cos(t)`, and a spirograph that draws itself in 4 s and starts again every 8 s: its "t to" is `max(0.01, 6*pi*min(1, (time - 8*floor(time/8))/4))`. The `max(0.01, ...)` keeps the end of `t` past its start.
+- The starters are a rose that turns, `r*cos(n*t + time)*cos(t)`, a Lissajous figure that drifts, `r*sin(a*t + time)`, a spiral that breathes, `(1 + 0.3*sin(2*time))*t*cos(t)`, and a spirograph that draws itself in 4 s and starts again every 8 s: its "t to" is `max(0.01, 6*pi*min(1, mod(time, 8)/4))`. `mod(time, 8)` counts the seconds since the last restart, and the `max(0.01, ...)` keeps the end of `t` past its start.
 - While paused, an edit redraws at the time shown.
 - A wrong formula shows its message under its curve; the other curves keep moving.
 
@@ -182,7 +186,8 @@ item = view.showProfiles(profile, colour);
 Two curves in space, "From" and "To", each `x(t)`, `y(t)` and `z(t)` with a range for `t`. The kernel makes the 60 curves in between, and the page plays all 62 back and forth, each frame in a colour between the two. The two ends stay in view, faint.
 
 - Play/Pause, and the slider to pick a frame by hand: 0 is "From", 61 is "To".
-- Blend: by control point (the kernel first gives both curves the same degree and knots) or by arc length (points at the same fraction of each curve's length).
+- Blend: keeping lengths (`rigid`, the default), by matched points (`corresponded`), by control point (`matching`: the kernel first gives both curves the same degree and knots) or by arc length (`sampling`: points at the same fraction of each curve's length).
+- Why `rigid` is the default: the kernel first searches "To" for the start point and the direction that best match "From", then turns and scales each piece of the in-betweens so they keep their length. The circle grows into the trefoil without pinching. `matching` and `sampling` blend the points as they come, so halfway through the circle -> trefoil morph a stretch of the curve collapses into a tight pinch; `corresponded` finds the same start and direction, then blends the points as they come, so its in-betweens still shrink by a third midway.
 - Start: a circle into a trefoil knot, or Viviani's curve into a torus knot.
 - A wrong formula, or a pair the kernel will not blend, shows its message and stops playback. For example, the kernel will not blend a closed curve with an open one.
 
@@ -191,7 +196,8 @@ The in-betweens are worked out once per edit, never per frame:
 ```js
 const from = NurbsCurve.fromEquation(x0, y0, z0, { t: [a0, b0], params });
 const to = NurbsCurve.fromEquation(x1, y1, z1, { t: [a1, b1], params });
-const frames = [from, ...from.tween(to, 60, "matching"), to];
+// rigid, corresponded and sampling work through samples: 200 along each curve
+const frames = [from, ...from.tween(to, 60, "rigid", 200), to];
 
 item.remove();
 item = view.showNurbs(frames[i], colour);
@@ -284,16 +290,16 @@ The dot, the arrows and the circle are made once, then moved each frame with `se
 - Use a parameter by its name, for example `r*cos(n*t)`.
 - A graph `y = f(x)` is a curve with x = `t`.
 - On the Animated 2D page, `time` is the seconds since Play, and "t from" and "t to" may use it and the parameters.
-- Operators: `+ - * / ^` (`^` is power), and parentheses.
+- Operators: `+ - * / ^ %` (`^` is power, `%` the remainder), and parentheses.
 - Constant: `pi`.
-- Functions: `sin cos tan asin acos atan atan2 deg sqrt abs min max clamp round floor ceil`.
+- Functions: `sin cos tan asin acos atan atan2 deg sqrt abs min max clamp round floor ceil mod`. `mod(a, b)` and `a % b` are the floored remainder, with the sign of `b`: `mod(-1, 8)` is 7.
 - `if(condition, a, b)`, with the comparisons `< <= == != >= >`.
 
 ## How it works
 
 The 2D, Audio 1D, 3D, Animated 2D, Morph 3D, Intersections 2D, Collisions 3D and Anatomy 3D pages' scripts are in parts, each marked by a comment.
 
-1. Load the kernel and make the View.
+1. Load the kernel and make the View, with its grid fixed at one unit per cell.
 2. The state: a `parameters` array and a `curves` array.
 3. Drawing: each curve is fitted by the kernel and shown in the View. The old items are removed first. A redraw waits 150 ms after the last keystroke. If a formula fails, the kernel's message goes under that curve's row.
 4. On the Audio 1D page, the sound. On the Audio 1D, 3D, Collisions 3D and Anatomy 3D pages, clicking: a press and release in the same place asks the View for a pick. On the Animated 2D, Morph 3D, Collisions 3D and Anatomy 3D pages, the playback loop, one `requestAnimationFrame` loop for the page. On the Intersections 2D page, the hits of every pair of curves.
