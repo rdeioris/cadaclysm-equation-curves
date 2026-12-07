@@ -271,9 +271,7 @@ On the helix `r*cos(t)`, `r*sin(t)`, `c*t` the readout shows the textbook values
 ```js
 const curve = NurbsCurve.fromEquation(x, y, z, { t: [t0, t1], params, degree: 5, tolerance: 1e-6 });
 const c = curve.curvature(u);        // c.kappa, c.tangent, c.normal, c.binormal, c.centre
-const [p, d1, d2, d3] = curve.derivatives(u, 3);
-const n = cross(d1, d2);
-const torsion = dot(n, d3) / dot(n, n);
+const torsion = curve.torsion(u);
 const s = curve.lengthBetween(t0, u).length;
 const teeth = curve.comb(200, scale);  // [point, tip] pairs
 const turns = curve.inflections();     // each with .point and .parameter
